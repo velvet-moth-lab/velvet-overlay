@@ -42,7 +42,7 @@ The viewer reads two shapes of line, and one file may mix them:
 - **The what's-running shape.** This is what the real automation writes to `events.jsonl`. It is described in the section "The event log: `events.jsonl`" of `tools/whats-running/README.md` in the game's repository. **That page is the one true format from now on.** Anything new that writes to the log should follow it, not the table below.
 - **The viewer's first shape**, in the table below. The sample evening is written in it, and the viewer keeps reading it.
 
-A real line does not have to carry a level or a message. When the level is missing, the viewer works it out from the result: blocked is a red BLOCKER, slow or skipped is a yellow WARNING, anything else is grey INFO. When the message is missing, the viewer writes one plain sentence from the rule and what was looked at, such as "Key check finished: ok. Looked at the three pages this chat changed."
+A real line does not have to carry a level or a message. The viewer works the level out from the result: blocked is a red BLOCKER; slow, skipped, or a finished line that does not say how it went is a yellow WARNING; anything else is grey INFO. A level written on the line can make it louder than that, never quieter. (Lines in the viewer's first shape keep the level they were written with.) The line shows the automation's plain name (`scaffold_name`) when it has one; the fixed name (`scaffold`) shows when you click the line. A watcher line says how long the thing has waited and when that counts as late. Lines from an opened file stay in the order of the file, not sorted by time. When the message is missing, the viewer writes one plain sentence from the rule and what was looked at, such as "Key check finished: ok. Looked at the three pages this chat changed."
 
 Two optional extras work in either shape:
 
@@ -73,4 +73,4 @@ An example:
 {"level":"warning","time":"2026-12-08T18:53:14Z","chat":{"id":"c4","title":"Chair model"},"source":"Build","kind":"finished","stage":"landing check","outcome":"slow","rule":{"id":"land-build","sentence":"Work cannot land unless the game still builds."},"examined":"built the game, 0 errors","took_seconds":360,"usual_seconds":40,"message":"The game still builds, but the build was slow."}
 ```
 
-A line the viewer cannot read does not break the page. It shows as a yellow warning, "Unreadable log line", with the raw text when you click it.
+A line the viewer cannot read does not break the page. It shows as a yellow warning, "Unreadable log line", with the reason and the raw text when you click it. For the what's-running shape that means broken JSON, a time that cannot be read, or a kind other than `started`, `finished` and `checked-nothing-to-do`. For an opened file, the count at the top says how many there are. Blank lines are ignored.

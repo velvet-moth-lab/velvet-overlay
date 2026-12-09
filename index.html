@@ -333,6 +333,7 @@ function buildMessage(l, name) {
     if (l.outcome === 'blocked') { parts.push(who + ' blocked this.'); wantRule = true; }
     else if (l.outcome === 'slow') parts.push(who + ' finished, but slower than usual.');
     else if (l.outcome === 'skipped') { parts.push(who + ' was skipped.'); wantRule = true; }
+    else if (l.noOutcome) { parts.push(who + (l.kind === 'finished' ? ' finished' : ' checked') + ', but did not say how it went.'); wantRule = true; }
     else if (l.kind === 'nothing to do') parts.push(who + ' checked and found nothing to do.');
     else if (l.kind === 'finished') parts.push(who + ' finished' + (l.outcome ? ': ' + l.outcome : '') + '.');
     else if (l.outcome) parts.push(who + ': ' + l.outcome + '.');
@@ -347,10 +348,29 @@ function buildMessage(l, name) {
   return parts.join(' ');
 }
 
-var KNOWN = ['message', 'level', 'source', 'scaffold', 'kind', 'outcome', 'rule', 'rule_id', 'chat_id', 'chat_title', 'chat_status'];
+var KNOWN = ['message', 'level', 'source', 'scaffold', 'scaffold_name', 'kind', 'outcome', 'rule', 'rule_id', 'chat_id', 'chat_title', 'chat_status'];
+var REAL_KINDS = ['started', 'finished', 'checked-nothing-to-do'];
+var OUTCOMES = ['ok', 'slow', 'blocked', 'skipped'];
+var LOUDNESS = { info: 0, warning: 1, blocker: 2 };
+function louder(a, b) { return LOUDNESS[b] > LOUDNESS[a] ? b : a; }
+
+// The viewer's first shape always names its "source" and carries a "chat" (the sample evening is written this way).
+// Every other line is held to the what's-running rules.
+function isFirstShape(o) { return o.source !== undefined || o.chat !== undefined; }
+
+// Why a what's-running line cannot be read, in the same words its own page uses. '' when it is fine.
+function whyUnreadable(o) {
+  if (isFirstShape(o)) return '';
+  if (isNaN(Date.parse(o.time))) return 'its time could not be read';
+  var kind = str(o.kind).trim().toLowerCase();
+  if (REAL_KINDS.indexOf(kind) < 0) return 'its kind \'' + kind + '\' is not one of started, finished, checked-nothing-to-do';
+  return '';
+}
 
 // One log line, in either shape (the viewer's first one, or the what's-running one), becomes the same thing inside.
-function normalise(o, prevTime, raw) {
+// "names" holds the plain name each automation gave for itself anywhere in the file.
+function normalise(o, prevTime, raw, names) {
+  var real = !isFirstShape(o);
   var tm = Date.parse(o.time);
   var chat = (o.chat && typeof o.chat === 'object') ? o.chat : null;
   var rule = (o.rule && typeof o.rule === 'object') ? o.rule : null;
@@ -358,48 +378,73 @@ function normalise(o, prevTime, raw) {
   if (kind === 'checked-nothing-to-do') kind = 'nothing to do';
   var status = str(o.chat_status).trim().toLowerCase();
   if (!STATUS.hasOwnProperty(status)) status = '';
-  var name = str(o.source).trim() || str(o.scaffold).trim() || (status ? 'chat' : '');
+  var scaffold = str(o.scaffold).trim();
+  var plainName = str(o.scaffold_name).trim() || (scaffold && names ? str(names[scaffold.toLowerCase()]) : '');
+  var name = str(o.source).trim() || plainName || scaffold || (status ? 'chat' : '');
+  var watch = (scaffold || name).toLowerCase() === 'watcher';   // a reading of how long something has waited, not a job that ran
   var tookMs = num(o.duration_ms), usualMs = num(o.usual_ms);
   var linkText = str(o.link).trim();
   var l = {
     time: isNaN(tm) ? prevTime : tm,
     chatId: chat ? str(chat.id || chat.title) : str(o.chat_id || o.chat_title),
     chatTitle: chat ? str(chat.title || chat.id) : str(o.chat_title || o.chat_id),
-    source: name || '(no source given)', kind: kind, stage: str(o.stage).trim(), outcome: str(o.outcome).trim().toLowerCase(),
+    source: name || '(no source given)', scaffold: scaffold, kind: kind, stage: str(o.stage).trim(), outcome: str(o.outcome).trim().toLowerCase(),
     ruleId: rule ? str(rule.id) : str(o.rule_id),
     ruleSentence: rule ? str(rule.sentence) : (typeof o.rule === 'string' ? o.rule : ''),
     examined: str(o.examined).trim(),
-    took: first(num(o.took_seconds), tookMs === null ? null : tookMs / 1000),
-    usual: first(num(o.usual_seconds), usualMs === null ? null : usualMs / 1000),
-    usualFrom: str(o.usual_source).trim(),
-    watch: name.toLowerCase() === 'watcher',   // a reading of how long something has waited, not a job that ran
+    // duration_ms and usual_ms only ever mean run times, so a watcher line never gets a "took".
+    took: watch ? null : first(num(o.took_seconds), tookMs === null ? null : tookMs / 1000),
+    usual: watch ? null : first(num(o.usual_seconds), usualMs === null ? null : usualMs / 1000),
+    usualFrom: watch ? '' : str(o.usual_source).trim(),
+    waited: null, lateAfter: null,
+    watch: watch,
     chatStatus: status, linkText: linkText, href: safeHref(linkText), raw: raw
   };
-  if (str(o.level).trim()) l.level = normLevel(o.level);
-  else if (l.outcome === 'blocked') l.level = 'blocker';
-  else if (l.outcome === 'slow' || l.outcome === 'skipped') l.level = 'warning';
-  else l.level = status ? STATUS[status].level : 'info';
+  if (watch) {
+    // The wait has its own two numbers. Watcher lines written before that change used the run-time names for it.
+    var w = first(num(o.waited_ms), tookMs), la = first(num(o.late_after_ms), usualMs);
+    l.waited = w === null ? null : w / 1000;
+    l.lateAfter = la === null ? null : la / 1000;
+  }
+  var implied = l.outcome === 'blocked' ? 'blocker' : (l.outcome === 'slow' || l.outcome === 'skipped') ? 'warning' : 'info';
+  if (!real) {
+    // The viewer's first shape: a written level is taken as written.
+    l.level = str(o.level).trim() ? normLevel(o.level) : implied !== 'info' ? implied : status ? STATUS[status].level : 'info';
+  } else {
+    // A good run must say "ok": a closing line with no outcome, or one nobody knows, is a warning.
+    l.noOutcome = (kind === 'finished' || kind === 'nothing to do') && OUTCOMES.indexOf(l.outcome) < 0;
+    if (l.noOutcome) implied = 'warning';
+    // A written level can make the line louder than its outcome implies, never quieter.
+    l.level = louder(implied, str(o.level).trim() ? normLevel(o.level) : status ? STATUS[status].level : 'info');
+  }
   l.message = str(o.message).trim() ? str(o.message) : (buildMessage(l, name) || '(no message given)');
   return l;
 }
 
 function parseText(text) {
-  var out = [], prevTime = null;
+  var rows = [], names = {};
   String(text).split(/\r?\n/).forEach(function (raw) {
-    if (!raw.trim()) return;
-    var o = null;
-    try { o = JSON.parse(raw); } catch (e) { o = null; }
-    var ok = o && typeof o === 'object' && !Array.isArray(o) && KNOWN.some(function (k) { return o[k] !== undefined; });
+    if (!raw.trim()) return;   // blank lines are not lines: never shown, never counted
+    var o = null, why = '';
+    try { o = JSON.parse(raw); } catch (e) { o = null; why = 'it is not valid JSON'; }
+    if (!why && !(o && typeof o === 'object' && !Array.isArray(o))) why = 'it is not valid JSON for one event';
+    if (!why && !KNOWN.some(function (k) { return o[k] !== undefined; })) why = 'it has none of the fields a log line carries';
+    if (!why) why = whyUnreadable(o);
+    if (!why && str(o.scaffold).trim() && str(o.scaffold_name).trim()) names[str(o.scaffold).trim().toLowerCase()] = str(o.scaffold_name).trim();
+    rows.push({ raw: raw, o: o, why: why });
+  });
+  var out = [], prevTime = null;
+  rows.forEach(function (r) {
     var line;
-    if (!ok) {
-      line = { bad: true, level: 'warning', time: prevTime, chatId: '', chatTitle: '', source: 'Log viewer', message: 'Unreadable log line', raw: raw };
+    if (r.why) {
+      line = { bad: true, why: r.why, notJson: r.o === null, level: 'warning', time: prevTime, chatId: '', chatTitle: '', source: 'Log viewer', message: 'Unreadable log line', raw: r.raw };
     } else {
-      line = normalise(o, prevTime, raw);
+      line = normalise(r.o, prevTime, r.raw, names);
     }
     if (line.time !== null) prevTime = line.time;
-    line.hay = [LEVEL_WORD[line.level], line.source, line.chatTitle, line.message, line.ruleSentence, line.examined,
+    line.hay = [LEVEL_WORD[line.level], line.source, line.scaffold, line.chatTitle, line.message, line.ruleSentence, line.examined,
       line.stage, line.outcome, line.kind, line.chatStatus ? STATUS[line.chatStatus].word : '', line.linkText, line.bad ? line.raw : ''].join(' \n ').toLowerCase();
-    out.push(line);
+    out.push(line);   // kept in the order of the file, never sorted by time
   });
   return out;
 }
@@ -451,7 +496,7 @@ function buildMore(l) {
     dl.appendChild(dd);
   }
   if (l.bad) {
-    add('What happened', 'This line of the log file could not be read. It may be half-written or damaged.');
+    add('What happened', 'This line of the log file could not be read' + (l.why && !l.notJson ? ': ' + l.why + '.' : '. It may be half-written or damaged.'));
     dl.appendChild(el('dt', '', 'Raw text'));
     var dd = el('dd'); dd.appendChild(el('pre', '', l.raw)); dl.appendChild(dd);
     more.appendChild(dl);
@@ -467,10 +512,11 @@ function buildMore(l) {
     if (l.outcome) add('Result', WATCH_WORDS[l.outcome] || l.outcome);
   } else {
     if (l.kind) add('What this line is', KIND_WORDS[l.kind] || l.kind);
-    if (l.outcome) add('Result', OUTCOME_WORDS[l.outcome] || l.outcome);
+    if (l.noOutcome) add('Result', (l.outcome ? '"' + l.outcome + '" is not a result this viewer knows.' : 'The log did not say how it went.') + ' A good run must say "ok", so this is shown as a warning.');
+    else if (l.outcome) add('Result', OUTCOME_WORDS[l.outcome] || l.outcome);
   }
   if (l.stage) add('Stage of the work', l.stage);
-  if (l.took !== null && l.watch) add('How long', 'has been waiting ' + duration(l.took) + (l.usual !== null ? ' (it counts as late after ' + duration(l.usual) + ')' : ''));
+  if (l.watch && l.waited !== null) add('How long', 'has been waiting ' + duration(l.waited) + (l.lateAfter !== null ? '; it counts as late after ' + duration(l.lateAfter) : ''));
   else if (l.took !== null) add('How long', 'took ' + duration(l.took) + (l.usual !== null ? ' (usually ' + duration(l.usual) + (l.usualFrom ? ', going by ' + l.usualFrom : '') + ')' : ''));
   if (l.chatStatus) add('The chat says', 'it ' + STATUS[l.chatStatus].says);
   if (l.linkText) {
@@ -481,6 +527,7 @@ function buildMore(l) {
     dl.appendChild(ld);
   }
   add('From', automation ? l.source : 'the chat itself');
+  if (l.scaffold && l.scaffold !== l.source) add('Its fixed name in the log', l.scaffold);
   add('About', l.chatTitle ? 'the chat "' + l.chatTitle + '"' : 'no single chat');
   add('When', l.time === null ? 'The log did not give a time.' : new Date(l.time).toLocaleString());
   more.appendChild(dl);
@@ -588,7 +635,10 @@ function placeDivider() {
 var shownCount = 0;
 function updateCount(n) {
   if (n !== undefined) shownCount = n;
-  $('count').textContent = 'showing ' + shownCount + ' of ' + plural(lines.length, 'line');
+  var bad = 0;
+  // Counted for an opened file, the same way the what's-running page counts them. The sample's count stays as it was.
+  if (mode === 'file') for (var i = 0; i < lines.length; i++) if (lines[i].bad && lines[i].why) bad++;
+  $('count').textContent = 'showing ' + shownCount + ' of ' + plural(lines.length, 'line') + (bad ? ' (' + bad + ' unreadable)' : '');
 }
 
 function addLine(l) {
