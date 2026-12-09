@@ -3,162 +3,239 @@
 <head>
 <meta charset="utf-8">
 <title>Log viewer</title>
-<meta name="claude:search" content="A text log viewer for AI chats and the automations that act on them. Each line is a blocker, a warning or plain information, and can be filtered by level, chat, automation or a search word. It is shown here with made-up sample data that replays as if it were live.">
+<meta name="claude:search" content="A calm log viewer for AI chats and the automations that act on them. Three columns: time, who, what happened. It opens on real events from two days of work, shows what is waiting on you at the top, and lets you click any line for its detail.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 :root {
-  --bg: #0d0f13; --panel: #151920; --panel2: #1c212a; --edge: #2b323e;
-  --text: #dfe3e8; --dim: #8b95a1; --info: #aab3be; --warn: #f2c94c; --block: #ff7b72;
-  --accent: #7cc4ff;
+  --bg: #0d0f13; --raise: #171b22; --edge: #2a303a;
+  --text: #e3e6ea; --quiet: #9aa3ae; --warn: #f2c94c; --block: #ff7b72; --link: #7cc4ff;
+  --tw: 3.3rem; --ww: 11.5rem; --gap: 1.25rem; --pad: 1.5rem;
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body {
   background: var(--bg); color: var(--text);
-  font: 13px/1.45 ui-monospace, "Cascadia Mono", Consolas, Menlo, "DejaVu Sans Mono", monospace;
+  font: 15px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   display: flex; flex-direction: column; overflow: hidden;
 }
 button, select, input { font: inherit; color: inherit; }
-button, select, input[type=search], .filebtn {
-  background: var(--panel2); border: 1px solid var(--edge); border-radius: 4px; padding: 3px 8px; min-height: 26px;
-}
-button, .filebtn, select { cursor: pointer; }
-button:disabled { opacity: .5; cursor: default; }
-button:hover, .filebtn:hover, select:hover { border-color: #56617a; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.filebtn:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+button { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; border-radius: 4px; }
+[hidden] { display: none !important; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.lv { font-weight: 600; letter-spacing: .03em; margin-right: .2em; }
+.lv.warning { color: var(--warn); }
+.lv.blocker { color: var(--block); }
+.quiet { color: var(--quiet); }
 
-header, #strip, #filters { background: var(--panel); border-bottom: 1px solid var(--edge); padding: 6px 10px; flex: none; }
-.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
-h1 { font-size: 14px; margin: 0 4px 0 0; }
-#mode { border: 1px dashed var(--warn); color: var(--warn); border-radius: 4px; padding: 2px 8px; }
-#mode.real { border: 1px solid var(--edge); color: var(--text); }
-.grow { flex: 1 1 0; min-width: 0; }
-#stamp { color: var(--dim); }
-#stamp.stale { color: var(--warn); }
-.filebtn { display: inline-flex; align-items: center; }
-.filebtn input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+/* ---------- top: title, caption, what is waiting ---------- */
+#top { flex: none; padding: .9rem var(--pad) 0; position: relative; }
+h1 { font-size: 1rem; font-weight: 600; margin: 0; padding-right: 3rem; }
+#caption { margin: 0; color: var(--quiet); font-size: .87rem; padding-right: 3rem; }
+#menubtn {
+  position: absolute; top: .6rem; right: calc(var(--pad) - .5rem);
+  width: 2.2rem; height: 2.2rem; text-align: center; color: var(--quiet); border-radius: 6px; font-size: 1.2rem; line-height: 1;
+}
+#menubtn:hover, #menubtn[aria-expanded=true] { background: var(--raise); color: var(--text); }
+#menu {
+  position: absolute; top: 2.9rem; right: calc(var(--pad) - .5rem); z-index: 5; min-width: 17rem; max-width: calc(100vw - 1rem);
+  background: var(--raise); border: 1px solid var(--edge); border-radius: 8px; padding: .3rem; box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
+}
+#menu button { display: block; width: 100%; padding: .4rem .7rem; border-radius: 5px; }
+#menu button:hover, #menu button:focus-visible { background: #232936; }
 
-#strip { display: flex; flex-wrap: wrap; gap: 5px 6px; align-items: center; }
-#strip .label { color: var(--dim); }
-.chip { border-left-width: 4px; text-align: left; }
-.chip .st { color: var(--info); }
-.chip.info { border-left-color: #6b7582; }
-.chip.warning { border-left-color: var(--warn); } .chip.warning .st { color: var(--warn); }
-.chip.blocker { border-left-color: var(--block); } .chip.blocker .st { color: var(--block); }
-.chip .age { color: var(--dim); white-space: nowrap; }
-[aria-pressed=true] { background: #26354a; border-color: var(--accent); }
+#waiting { flex: none; padding: .8rem var(--pad) .2rem; }
+#summary { margin: 0; }
+#pinned { list-style: none; margin: .3rem 0 0; padding: 0; }
+#pinned button { display: block; width: 100%; padding: .15rem .6rem; margin-left: -.6rem; border-radius: 5px; }
+#pinned button:hover { background: var(--raise); }
+#pinned .who { font-weight: 600; }
+#pinned .more-note { color: var(--quiet); padding: .15rem 0; }
 
-#filters summary { cursor: pointer; color: var(--dim); }
-#filters[open] summary { margin-bottom: 6px; }
-#filters summary #count { color: var(--text); }
-.lvbtn[aria-pressed=false] { opacity: .55; text-decoration: line-through; }
-.lvbtn.blocker { color: var(--block); } .lvbtn.warning { color: var(--warn); } .lvbtn.info { color: var(--info); }
-select { max-width: 100%; }
-#q { flex: 1 1 14ch; min-width: 10ch; cursor: text; }
+/* ---------- filters ---------- */
+#filters { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .7rem var(--pad) .8rem; }
+.switch { display: inline-flex; background: var(--raise); border-radius: 7px; padding: 2px; }
+.switch button { padding: .2rem .75rem; border-radius: 5px; color: var(--quiet); }
+.switch button[aria-pressed=true] { background: #2c3340; color: var(--text); }
+select, #q {
+  background: var(--raise); border: 1px solid transparent; border-radius: 7px; padding: .25rem .6rem; min-height: 2.05rem;
+}
+select { cursor: pointer; max-width: 100%; }
+#q { flex: 1 1 10rem; min-width: 8rem; max-width: 20rem; }
+#q::placeholder { color: var(--quiet); opacity: 1; }
+select:hover, #q:hover { border-color: var(--edge); }
 
+/* ---------- the log ---------- */
 #logwrap { flex: 1 1 auto; min-height: 0; position: relative; display: flex; }
-#log { flex: 1; overflow-y: auto; padding: 4px 0 28px; scroll-behavior: auto; }
-.row { border-left: 3px solid transparent; }
-.row.warning { border-left-color: var(--warn); }
-.row.blocker { border-left-color: var(--block); background: rgba(255, 123, 114, .07); }
-.line {
-  display: grid; grid-template-columns: 8ch 8ch 25ch 17ch 1fr; gap: 0 1.5ch;
-  width: 100%; text-align: left; background: none; border: 0; border-radius: 0; padding: 2px 10px 2px 8px; min-height: 0;
+#log { flex: 1; overflow-y: auto; padding-bottom: 3rem; }
+#cols, .line {
+  display: grid; grid-template-columns: var(--tw) var(--ww) minmax(0, 1fr) 1rem; column-gap: var(--gap);
+  padding: .22rem var(--pad); width: 100%; max-width: 62rem;
 }
-.line:hover, .row.open .line { background: rgba(255, 255, 255, .05); }
-.t { color: var(--dim); }
-.src, .chat { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chat { color: var(--text); } .chat.none { color: #5d6672; }
-.msg { overflow-wrap: anywhere; }
-.info .lv, .info .msg, .info .src { color: var(--info); }
-.warning .lv, .warning .msg, .warning .src { color: var(--warn); }
-.blocker .lv, .blocker .msg, .blocker .src { color: var(--block); }
-.lv { font-weight: bold; }
-.slow { font-weight: bold; }
-.more { margin: 2px 10px 8px 8px; padding: 8px 10px; background: var(--panel); border: 1px solid var(--edge); border-radius: 4px; }
-.more dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 3px 2ch; }
-.more dt { color: var(--dim); } .more dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
-.more .id { color: var(--dim); }
-.more a, .golink { color: var(--accent); }
-.row.haslink { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
-.row.haslink .more { grid-column: 1 / -1; }
-.golink { padding: 2px 10px 2px 0; }
-.more pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font: inherit; }
-.divider {
-  display: flex; align-items: center; gap: 1ch; color: var(--accent); padding: 5px 10px; font-weight: bold;
+#cols {
+  position: sticky; top: 0; z-index: 2; max-width: none; background: var(--bg); border-bottom: 1px solid var(--edge);
+  color: var(--quiet); font-size: .87rem; padding-top: .3rem; padding-bottom: .3rem;
 }
-.divider button { font-weight: normal; color: var(--text); flex: none; }
-.divider .dtext { min-width: 0; }
-.divider::before, .divider::after { content: ""; flex: 1; border-top: 1px solid var(--accent); opacity: .6; }
-.divider::before { flex: 0 0 2ch; }
-.note { color: var(--dim); padding: 6px 10px; }
+#cols > div { max-width: 62rem; }
+.line:hover, .row.open > .line, .row.here > .line { background: var(--raise); }
+.t { color: var(--quiet); font-variant-numeric: tabular-nums; }
+.who { overflow-wrap: anywhere; }
+.what { overflow-wrap: anywhere; }
+.times { color: var(--quiet); margin-left: .25em; white-space: nowrap; }
+.chev { color: #6b7480; text-align: center; transition: transform .12s; }
+.line:hover .chev, .row.open > .line .chev { color: var(--text); }
+.row.open > .line .chev { transform: rotate(90deg); }
+.day { padding: 1.3rem var(--pad) .3rem; color: var(--quiet); font-size: .87rem; }
+.day:first-child { padding-top: .7rem; }
+.since { padding: .5rem var(--pad) .2rem; color: var(--quiet); font-size: .87rem; display: flex; align-items: center; gap: .8rem; max-width: 62rem; }
+.since::after { content: ""; flex: 1; border-top: 1px solid var(--edge); }
+.note { color: var(--quiet); padding: 1rem var(--pad); }
+
+.more { padding: .2rem var(--pad) .9rem calc(var(--pad) + var(--tw) + var(--ww) + var(--gap) * 2); max-width: 62rem; }
+.more dl { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .1rem 1rem; }
+.more dt { color: var(--quiet); }
+.more dd { margin: 0; overflow-wrap: anywhere; }
+.more a { color: var(--link); }
+.more pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.more .one + .one { margin-top: .7rem; }
+.more .at { color: var(--quiet); font-variant-numeric: tabular-nums; }
+
 #jump {
-  position: absolute; right: 16px; bottom: 10px; background: #26354a; border-color: var(--accent);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, .6);
+  position: absolute; right: 1.5rem; bottom: 1rem; background: #2c3340; border-radius: 7px; padding: .35rem .9rem;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .6);
 }
 #drop {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-  background: rgba(13, 15, 19, .88); border: 2px dashed var(--accent); font-size: 15px; pointer-events: none;
+  background: rgba(13, 15, 19, .9); border: 2px dashed var(--quiet); font-size: 1.05rem; pointer-events: none;
 }
-[hidden] { display: none !important; }
 
-@keyframes fadein { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
-@keyframes flash { 0%, 40% { background: rgba(255, 123, 114, .45); } 100% { background: rgba(255, 123, 114, .07); } }
-.row.new { animation: fadein .3s ease-out; }
-.row.new.blocker { animation: fadein .3s ease-out, flash 1.6s ease-out; }
-@media (prefers-reduced-motion: reduce) { .row.new, .row.new.blocker { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
 
-@media (max-width: 820px) {
-  header, #strip, #filters { padding: 5px 8px; }
-  .line { display: flex; flex-wrap: wrap; gap: 0 1.2ch; padding: 4px 8px 4px 6px; }
-  .chat.none { display: none; }
-  .src, .chat { max-width: 100%; }
-  .chat:not(.none)::before { content: "· "; color: var(--dim); }
-  .msg { flex: 0 0 100%; }
-  .more dl { grid-template-columns: 1fr; gap: 0; } .more dd { margin-bottom: 5px; }
-  #jump { right: 10px; }
-  #strip { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-  #strip .label { display: none; }
-  .chip { padding: 2px 6px; min-width: 0; line-height: 1.3; }
-  .chip .nm { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .divider::before { display: none; }
+@media (max-width: 640px) {
+  :root { --pad: 1rem; --gap: .75rem; }
+  #cols, .line { grid-template-columns: var(--tw) minmax(0, 1fr) 1rem; }
+  #cols .cwho::after { content: ", then what happened"; }
+  #cols .cwhat { display: none; }
+  .line { padding-top: .4rem; padding-bottom: .4rem; }
+  .line .t { grid-row: 1 / span 2; }
+  .line .who { grid-column: 2; grid-row: 1; font-weight: 600; }
+  .line .what { grid-column: 2; grid-row: 2; }
+  .line .chev { grid-column: 3; grid-row: 1; }
+  .more { padding-left: calc(var(--pad) + var(--tw) + var(--gap)); }
+  .more dl { grid-template-columns: 1fr; gap: 0; }
+  .more dd { margin-bottom: .35rem; }
+  #q { max-width: none; }
+  #jump { right: 1rem; }
 }
 </style>
 </head>
 <body>
-<header>
-  <div class="bar">
-    <h1>Log viewer</h1>
-    <span id="mode">Sample data, made up</span>
-    <button id="pause" type="button">Pause</button>
-    <button id="restart" type="button">Restart replay</button>
-    <label class="filebtn" title="Open a .jsonl log file from this computer. You can also drop a file anywhere on this window.">Open a log file<input id="file" type="file" accept=".jsonl,.json,.log,.txt"></label>
-    <span class="grow"></span>
-    <span id="stamp" role="status" aria-live="off"></span>
+<header id="top">
+  <h1>Log viewer</h1>
+  <p id="caption"></p>
+  <button id="menubtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="menu" aria-label="More: open a file, or change what is shown" title="More">⋯</button>
+  <div id="menu" role="menu" hidden>
+    <button type="button" role="menuitem" id="m-open">Open a log file</button>
+    <button type="button" role="menuitem" id="m-sample">Show the made-up sample (version 1 test)</button>
+    <button type="button" role="menuitem" id="m-real">Show the real two days</button>
   </div>
+  <input id="file" class="sr" type="file" accept=".jsonl,.json,.log,.txt" tabindex="-1" aria-hidden="true">
 </header>
-<nav id="strip" aria-label="Chats and their latest status"></nav>
-<details id="filters" open>
-  <summary>Filters · <span id="count" role="status"></span></summary>
-  <div class="bar">
-    <span role="group" aria-label="Levels to show" class="bar">
-      <button type="button" class="lvbtn blocker" data-level="blocker" aria-pressed="true">BLOCKER</button>
-      <button type="button" class="lvbtn warning" data-level="warning" aria-pressed="true">WARNING</button>
-      <button type="button" class="lvbtn info" data-level="info" aria-pressed="true">INFO</button>
-    </span>
-    <label><span class="sr">Chat</span><select id="fchat"></select></label>
-    <label><span class="sr">Automation or source</span><select id="fsource"></select></label>
-    <input id="q" type="search" placeholder="Search the log" aria-label="Search the log" autocomplete="off" spellcheck="false">
-    <button id="clear" type="button">Clear filters</button>
-  </div>
-</details>
+<section id="waiting" aria-label="Waiting on you">
+  <p id="summary" role="status"></p>
+  <ul id="pinned"></ul>
+</section>
+<div id="filters">
+  <span class="switch" role="group" aria-label="Which lines to show">
+    <button type="button" id="f-all" aria-pressed="true">Everything</button>
+    <button type="button" id="f-loud" aria-pressed="false">Only warnings and blockers</button>
+  </span>
+  <label><span class="sr">Who</span><select id="fwho"></select></label>
+  <input id="q" type="search" placeholder="Search" aria-label="Search the log" autocomplete="off" spellcheck="false">
+</div>
 <div id="logwrap">
-  <div id="log" role="log" aria-label="Log lines, newest at the bottom" tabindex="-1"></div>
+  <div id="log" tabindex="-1">
+    <div id="cols" aria-hidden="true"><div>Time</div><div class="cwho">Who</div><div class="cwhat">What happened</div><div></div></div>
+    <div id="rows" role="log" aria-label="Log lines, newest at the bottom"></div>
+  </div>
   <button id="jump" type="button" hidden>Jump to newest</button>
   <div id="drop" hidden>Drop the log file to open it</div>
 </div>
+
+<script type="text/plain" id="real-log">
+{"time":"2026-12-07T20:17:56-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the new ideas page","where":"GitHub: velvet-galaxy","level":"info","detail":"Ideas page: one inbox for the designer's game ideas","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/bc3a371aa4e6189496ad0da62a14a104811f2491","kind":"save"}
+{"time":"2026-12-07T20:22:38-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the wiki builder and the harness page","where":"GitHub: velvet-galaxy","level":"info","detail":"Wiki: \"Ideas waiting\" boxes, new-idea count on the home page, wide tables as cards on a phone","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/1dff7072d77d6dcd0bb0653d95b9172e3ed90dcf","kind":"save"}
+{"time":"2026-12-07T20:23:06-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the ideas page","where":"GitHub: velvet-galaxy","level":"info","detail":"Ideas page: link Owning things to World layers and Things","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/72787be25d6c3f1719a096a31097c7369597caeb","kind":"save"}
+{"time":"2026-12-07T20:38:41-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the new vision page and 5 phone pictures","where":"GitHub: velvet-galaxy","level":"info","detail":"Vision page: what the game is, the razor every feature is checked against","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/e0b6d36ed5005b9ef4a8665770386b6c372449a4","kind":"save"}
+{"time":"2026-12-07T20:47:03-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the vision page and 7 phone pictures","where":"GitHub: velvet-galaxy","level":"info","detail":"Vision page v2: the four feelings, GTA confirmed, settings as modes","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/f872f17b08a4eebf9887f6f4095b376bdefdfbe2","kind":"save"}
+{"time":"2026-12-07T20:48:21-05:00","actor":"Laptop (main copy)","verb":"saved","target":"4 research pages","where":"GitHub: velvet-galaxy","level":"info","detail":"Research pages on The Sims, RimWorld, GTA and Steal an Egg","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/2d7ebf7a23a20419bda8fa4a0ba8856a6d0c138d","kind":"save"}
+{"time":"2026-12-07T21:11:12-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the new overview page, replacing the vision page","where":"GitHub: velvet-galaxy","level":"info","detail":"Overview page: Project Velvet Moth pitch replaces the vision page","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/306ed8831da6094750d51da3c411b28190ffbc1f","kind":"save"}
+{"time":"2026-12-07T21:28:41-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the research pages and the designer perspective page","where":"GitHub: velvet-galaxy","level":"info","detail":"Research: split each game page into facts and drama engine lessons","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/53a3856a87905a863ff87af362d70e37c058696b","kind":"save"}
+{"time":"2026-12-07T22:28:48-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the concept picture tools and the first Crimson pictures","where":"GitHub: velvet-galaxy","level":"info","detail":"Concept pictures: paintover tool, send banner, log, first Crimson round","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/d87ab8505609b6a6f03e1afb6e0b87fcc1b3e3d8","kind":"save"}
+{"time":"2026-12-08T18:41:30-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the rules file, 3 pages and the proposals from the laptop","where":"GitHub: velvet-galaxy","level":"info","detail":"Save the laptop's newer pages, proposals and concept pictures","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/b692f0785a8394f7ab680cdaba06c15ae4fdaa6d","kind":"save"}
+{"time":"2026-12-08T20:23:50-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the rules file","where":"GitHub: velvet-galaxy","level":"info","detail":"Rules: a panel is separate helper agents given only the goal and the proposal","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/781b8bafcace32d4a00d77f0c8d84299bf5d753f","kind":"save"}
+{"time":"2026-12-09T01:26:03Z","actor":"Main chat","verb":"started","target":"Live view","where":"Claude project","level":"info","detail":"Build a live view of your agents","link":"","kind":"chat"}
+{"time":"2026-12-09T01:26:12Z","actor":"Main chat","verb":"messaged","target":"Live view","where":"Claude project","level":"info","detail":"The visualizer should only draw that log.","link":"","kind":"chat"}
+{"time":"2026-12-09T01:26:18Z","actor":"Save setup","verb":"messaged","target":"Live view","where":"Claude project","level":"info","detail":"The log format is not fixed, so tell me what fields you need and I'll match them.","link":"","kind":"chat"}
+{"time":"2026-12-09T01:26:40Z","actor":"Live view","verb":"started","target":"a panel of 4 helpers","where":"Claude project","level":"info","detail":"live dashboard engineer, game feel designer, QA lead, information designer","link":"","kind":"chat"}
+{"time":"2026-12-09T01:26:50Z","actor":"Panel of 4 helpers","verb":"handed back","target":"to Live view","where":"Claude project","level":"info","detail":"A log the automations write about themselves looks calm when one is broken.","link":"","kind":"chat"}
+{"time":"2026-12-09T01:27:10Z","actor":"Live view","verb":"messaged","target":"Save setup","where":"Claude project","level":"info","detail":"Here are the log fields I'd need so the view can show trouble.","link":"","kind":"chat"}
+{"time":"2026-12-09T01:27:15Z","actor":"Live view","verb":"asked","target":"Crimson","where":"Claude project","level":"info","detail":"Build the first test version of the live view?","link":"","kind":"chat","needs_you":true,"thread":"q1"}
+{"time":"2026-12-09T01:27:32Z","actor":"Save setup","verb":"answered","target":"Live view","where":"Claude project","level":"info","detail":"Agreed on all the log fields, none are costly.","link":"","kind":"chat"}
+{"time":"2026-12-08T20:28:33-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the flow board mock-up","where":"GitHub: velvet-galaxy","level":"info","detail":"Mock-up: a flow board that shows where each agent is and what stopped it","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/9b401a8be1e778f10614bd837e4fb18029da66c6","kind":"save"}
+{"time":"2026-12-09T01:28:54Z","actor":"Save setup","verb":"messaged","target":"Live view","where":"Claude project","level":"info","detail":"The mock-up landed.","link":"","kind":"chat"}
+{"time":"2026-12-09T01:43:57Z","actor":"Crimson","verb":"messaged","target":"Live view","where":"Claude project","level":"info","detail":"the whole thing that I want out of a visualizer, like a studio visualizer, is that it's just a log viewer.","link":"","kind":"chat"}
+{"time":"2026-12-09T01:44:10Z","actor":"Live view","verb":"messaged","target":"Save setup","where":"Claude project","level":"info","detail":"Please give every line a level: blocker, warning or info.","link":"","kind":"chat"}
+{"time":"2026-12-09T01:44:26Z","actor":"Save setup","verb":"answered","target":"Live view","where":"Claude project","level":"info","detail":"Added: every log line carries a level.","link":"","kind":"chat"}
+{"time":"2026-12-09T01:53:03Z","actor":"Crimson","verb":"messaged","target":"Live view","where":"Claude project","level":"info","detail":"It could literally just be a text-based log viewer.","link":"","kind":"chat"}
+{"time":"2026-12-09T01:53:20Z","actor":"Live view","verb":"asked","target":"Crimson","where":"Claude project","level":"info","detail":"Build the text-only log viewer as the first version?","link":"","kind":"chat","needs_you":true,"thread":"q2","resolves_thread":"q1"}
+{"time":"2026-12-08T20:54:02-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the \"What's running\" page","where":"GitHub: velvet-galaxy","level":"info","detail":"What's running: a page that scans this PC for installed automation","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/49153f05d1466fc314afd9ffe889aaf7a384334b","kind":"save"}
+{"time":"2026-12-09T01:56:06Z","actor":"Crimson","verb":"answered","target":"Live view","where":"Claude project","level":"info","detail":"Build it text only","link":"","kind":"chat","thread":"q2","resolves":true}
+{"time":"2026-12-09T01:57:00Z","actor":"Live view","verb":"started","target":"a helper to build the log viewer","where":"Claude project","level":"info","detail":"","link":"","kind":"chat"}
+{"time":"2026-12-09T02:01:09Z","actor":"Crimson","verb":"messaged","target":"Live view","where":"Claude project","level":"info","detail":"I want to see our chat statuses, not just you, but Fable.","link":"","kind":"chat"}
+{"time":"2026-12-09T02:01:20Z","actor":"Main chat","verb":"messaged","target":"Live view","where":"Claude project","level":"info","detail":"I've started a separate thread, Find out why rules aren't automated.","link":"","kind":"chat"}
+{"time":"2026-12-09T02:05:39Z","actor":"Main chat","verb":"messaged","target":"Live view","where":"Claude project","level":"info","detail":"Heartbeats and tripwires must be data-driven.","link":"","kind":"chat"}
+{"time":"2026-12-08T21:12:21-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the \"What's running\" page","where":"GitHub: velvet-galaxy","level":"info","detail":"What's running: quiet log of every run, and watches that keep time from data","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/449b8fb03427663886a8dddd503a9237c0a8c3a7","kind":"save"}
+{"time":"2026-12-09T02:15:08+00:00","actor":"Live view","verb":"saved","target":"the log viewer","where":"GitHub: velvet-overlay","level":"info","detail":"Add the first log viewer: one window showing what the chats and automations are doing","link":"https://github.com/velvet-moth-lab/velvet-overlay/commit/16b00457a583cb985a310748178578c9a23c2da4","kind":"save"}
+{"time":"2026-12-09T02:15:20Z","actor":"Helper","verb":"handed back","target":"to Live view","where":"Claude project","level":"info","detail":"The log viewer is built.","link":"","kind":"chat"}
+{"time":"2026-12-09T02:16:00Z","actor":"Live view","verb":"messaged","target":"Save setup","where":"Claude project","level":"info","detail":"Three additions to the format: link, chat status, Unity log stays out.","link":"","kind":"chat"}
+{"time":"2026-12-09T02:16:13Z","actor":"Save setup","verb":"answered","target":"Live view","where":"Claude project","level":"info","detail":"Format additions noted and saved.","link":"","kind":"chat"}
+{"time":"2026-12-09T02:17:30Z","actor":"Live view","verb":"started","target":"a helper to write the overview page","where":"Claude project","level":"info","detail":"","link":"","kind":"chat"}
+{"time":"2026-12-09T02:18:22Z","actor":"Save setup","verb":"messaged","target":"Live view","where":"Claude project","level":"info","detail":"Agreed: the whats-running README is the one format.","link":"","kind":"chat"}
+{"time":"2026-12-09T02:23:51+00:00","actor":"Live view","verb":"saved","target":"the log viewer","where":"GitHub: velvet-overlay","level":"info","detail":"The log viewer can now read the real event log","link":"https://github.com/velvet-moth-lab/velvet-overlay/commit/be600c1cb8a744140311727d6417f0179cad287b","kind":"save"}
+{"time":"2026-12-09T02:24:40Z","actor":"Live view","verb":"messaged","target":"Save setup","where":"Claude project","level":"info","detail":"A few places where your README and script disagree.","link":"","kind":"chat"}
+{"time":"2026-12-09T02:24:45Z","actor":"Save setup","verb":"answered","target":"Live view","where":"Claude project","level":"info","detail":"All seven are being fixed on the PC now.","link":"","kind":"chat"}
+{"time":"2026-12-08T21:29:11-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the \"What's running\" page","where":"GitHub: velvet-galaxy","level":"info","detail":"What's running: make the event log format and the page agree","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/c9812083ba4a0673646873d53297a21d8b455b76","kind":"save"}
+{"time":"2026-12-09T02:29:29Z","actor":"Save setup","verb":"messaged","target":"Live view","where":"Claude project","level":"info","detail":"Pushed: velvet-galaxy main, commit c981208.","link":"","kind":"chat"}
+{"time":"2026-12-09T02:33:38+00:00","actor":"Live view","verb":"saved","target":"the log viewer","where":"GitHub: velvet-overlay","level":"info","detail":"The log viewer keeps up with the new what's-running log format","link":"https://github.com/velvet-moth-lab/velvet-overlay/commit/a30d4c817e21d27293af9f5593507789e2660836","kind":"save"}
+{"time":"2026-12-09T03:42:57Z","actor":"Main chat","verb":"messaged","target":"Live view","where":"Claude project","level":"info","detail":"A later-stage ask for the log viewer: one place to see everything waiting on Crimson.","link":"","kind":"chat"}
+{"time":"2026-12-09T03:45:44+00:00","actor":"Claude and ChatGPT","verb":"saved","target":"the Claude and ChatGPT proposal and its transcript","where":"GitHub: velvet-galaxy","level":"info","detail":"Add the Claude and ChatGPT design doc and its conversation transcript","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/8238fe176db92b5641f45cd235130e0aad9afe0f","kind":"save"}
+{"time":"2026-12-09T04:20:31Z","actor":"Main chat","verb":"messaged","target":"Live view","where":"Claude project","level":"info","detail":"Rewrite your page in the liked structure.","link":"","kind":"chat"}
+{"time":"2026-12-09T04:21:54+00:00","actor":"Capturing ideas","verb":"saved","target":"the capturing ideas proposal","where":"GitHub: velvet-galaxy","level":"info","detail":"Proposal: capturing ideas, in the new page structure","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/3e29594a1db04fa949c64b03b8dba36f935bf645","kind":"save"}
+{"time":"2026-12-09T04:22:15+00:00","actor":"Rule automation","verb":"saved","target":"the rule automation proposal","where":"GitHub: velvet-galaxy","level":"info","detail":"Proposal: rule automation page","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/4406dd8d8a55ed9437e3c917cb437e544468826e","kind":"save"}
+{"time":"2026-12-09T04:23:51+00:00","actor":"Live view","verb":"saved","target":"the log design page","where":"GitHub: velvet-overlay","level":"info","detail":"Add The log design page, reshaped into goal, picture, rules and stages","link":"https://github.com/velvet-moth-lab/velvet-overlay/commit/92246ba819d7f77ce02f7cab2917f81db57741c4","kind":"save"}
+{"time":"2026-12-09T04:24:17+00:00","actor":"Learning judgment","verb":"saved","target":"the learning your judgment proposal","where":"GitHub: velvet-galaxy","level":"info","detail":"Add the Learning your judgment proposal","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/0a555691bcdd327387ff37d19567e81b6b6c6882","kind":"save"}
+{"time":"2026-12-08T23:26:11-05:00","actor":"Sheets, Story, Unity","verb":"landed","target":"on the main copy","where":"GitHub: velvet-galaxy","level":"info","detail":"Docs: Sheets, Story, Unity proposal and one new idea (#2)","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/6cbfd4191128e61ba68129867b0c2f796abcae66","kind":"save"}
+{"time":"2026-12-09T04:33:43+00:00","actor":"Chat jj81h2","verb":"saved","target":"16 memory notes and 13 proposal pages","where":"GitHub: velvet-galaxy","level":"info","detail":"Copy claude.ai pages and project memory into the repo","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/5d72f808869818b78e602847f3a8a78e3f7a898e","kind":"save"}
+{"time":"2026-12-09T04:46:10Z","actor":"Main chat","verb":"messaged","target":"Live view","where":"Claude project","level":"info","detail":"Crimson is going to bed and asked every chat to stamp where it got to.","link":"","kind":"chat"}
+{"time":"2026-12-09T04:46:21Z","actor":"Live view","verb":"asked","target":"Crimson","where":"Claude project","level":"info","detail":"Try the log viewer and tell me what looks broken, then skim The log.","link":"","kind":"chat","needs_you":true,"thread":"q3"}
+{"time":"2026-12-09T04:46:37+00:00","actor":"Rule automation","verb":"saved","target":"the rule automation proposal","where":"GitHub: velvet-galaxy","level":"info","detail":"Rule automation page: stamp status","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/ceff76016020478b44688c3dd1b1031fac5ebb86","kind":"save"}
+{"time":"2026-12-09T04:46:38+00:00","actor":"Capturing ideas","verb":"saved","target":"the capturing ideas proposal","where":"GitHub: velvet-galaxy","level":"info","detail":"Capturing ideas: stamp where it stands","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/9b8e5e5dde4208f64d4dc6d6d6fb2d4c82ae4f5b","kind":"save"}
+{"time":"2026-12-09T04:46:40+00:00","actor":"Claude and ChatGPT","verb":"saved","target":"the Claude and ChatGPT proposal, both versions","where":"GitHub: velvet-galaxy","level":"info","detail":"Keep ChatGPT's revision beside Claude's draft","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/6e76fb52e4d2ae620fe1b98c16a91ab319217b61","kind":"save"}
+{"time":"2026-12-09T04:46:42+00:00","actor":"Learning judgment","verb":"saved","target":"the learning your judgment proposal","where":"GitHub: velvet-galaxy","level":"info","detail":"Stamp status of learning-judgment proposal","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/611515309e6a21f2eae78e3993ce4f0c492876dd","kind":"save"}
+{"time":"2026-12-09T04:46:58+00:00","actor":"Sheets, Story, Unity","verb":"saved","target":"the next steps list","where":"GitHub: velvet-galaxy","level":"info","detail":"Next steps: stamp the low-fidelity engine proposal","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/f7150136eab5899eec1f4762626b1eff1e0e7e38","kind":"save"}
+{"time":"2026-12-08T23:47:01-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the save setup note","where":"GitHub: velvet-galaxy","level":"info","detail":"Save setup: where it stands, 2026-12-08","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/1a34b2f83bd57e20c5cdd058cdd9cea798ca0543","kind":"save"}
+{"time":"2026-12-08T23:47:15-05:00","actor":"Sheets, Story, Unity","verb":"landed","target":"on the main copy","where":"GitHub: velvet-galaxy","level":"info","detail":"Next steps: stamp the low-fidelity engine proposal (#3)","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/f63d12f2fdbfdb0f77c1ad2289e9eb897a1f7cfe","kind":"save"}
+{"time":"2026-12-09T17:48:07-05:00","actor":"Laptop (main copy)","verb":"merged","target":"the online main copy into the laptop's main copy","where":"GitHub: velvet-galaxy","level":"info","detail":"Merge remote-tracking branch 'origin/main' into HEAD","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/19ef136d9c8b98a0a265daf456c943252b469791","kind":"save"}
+{"time":"2026-12-09T22:55:54Z","actor":"Recorder","verb":"recorded","target":"Crimson's screen, 4 and a half minutes","where":"Crimson's laptop","level":"info","detail":"Oh I am doing my record","link":"","kind":"chat"}
+{"time":"2026-12-09T22:57:05+00:00","actor":"Unread docs","verb":"saved","target":"the unread docs proposal and the next steps list","where":"GitHub: velvet-galaxy","level":"info","detail":"Add proposal: keeping unread docs current","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/d5e00d088f784be411d8464ab126175d89184cee","kind":"save"}
+{"time":"2026-12-09T22:58:21+00:00","actor":"Side ideas","verb":"saved","target":"the side ideas proposal and the next steps list","where":"GitHub: velvet-galaxy","level":"info","detail":"Side ideas: proposal page, waiting on Crimson's yes","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/d9913c728050a46b8834b3cd4c1f0d45ce7fe56e","kind":"save"}
+{"time":"2026-12-09T22:59:07+00:00","actor":"Unread docs","verb":"fixed","target":"the unread docs proposal","where":"GitHub: velvet-galaxy","level":"warning","detail":"Correct panel count in unread-docs proposal","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/d23d44b77fbc5ee5778c0da668fbbb32f6ded36b","kind":"save"}
+{"time":"2026-12-09T23:05:27Z","actor":"Crimson","verb":"answered","target":"Live view","where":"Claude project","level":"info","detail":"OK i just screenshared my thoughts for ya","link":"","kind":"chat","thread":"q3","resolves":true}
+{"time":"2026-12-09T23:05:36Z","actor":"Live view","verb":"asked","target":"Crimson","where":"Claude project","level":"info","detail":"Connect your computer so I can read the recording.","link":"","kind":"chat","needs_you":true,"thread":"q4"}
+{"time":"2026-12-09T23:05:43Z","actor":"Crimson","verb":"allowed","target":"Live view to read the laptop folder","where":"Claude project","level":"info","detail":"","link":"","kind":"chat","thread":"q4","resolves":true}
+{"time":"2026-12-09T23:20:00Z","actor":"Live view","verb":"asked","target":"Crimson","where":"Claude project","level":"info","detail":"Review the page called The log.","link":"","kind":"chat","needs_you":true,"thread":"q5"}
+</script><!-- end real log -->
 
 <script type="text/plain" id="sample-log">
 {"level":"info","time":"2026-12-08T18:00:00Z","chat":{"id":"c1","title":"Fix fishing"},"source":"chat","kind":"status","stage":"working","message":"Working: stopping the fishing line passing through the pier."}
@@ -258,24 +335,41 @@ function el(tag, cls, text) {
   return e;
 }
 
-var LEVEL_WORD = { blocker: 'BLOCKER', warning: 'WARNING', info: 'INFO' };
-var QUIET_MINUTES = 45;
+/* ---------- THE VERB LIST ----------
+   What a line says is built here: the verb, then the line's target. Nothing else writes the words on a line.
+   "show" is the word on screen. "atLeast" means a line with this verb is never shown as ordinary.
+   A verb that is not in this list is shown exactly as the log wrote it. */
+var VERBS = {
+  'asked':       { show: 'asked' },
+  'answered':    { show: 'answered' },
+  'messaged':    { show: 'messaged' },
+  'started':     { show: 'started' },
+  'handed back': { show: 'handed back' },
+  'saved':       { show: 'saved' },
+  'landed':      { show: 'landed' },
+  'merged':      { show: 'merged' },
+  'fixed':       { show: 'fixed' },
+  'recorded':    { show: 'recorded' },
+  'allowed':     { show: 'allowed' },
+  'failed':      { show: 'failed',   atLeast: 'warning' },
+  'held':        { show: 'held',     atLeast: 'blocker' },
+  'released':    { show: 'released' }
+};
+var LEVEL_WORD = { blocker: 'BLOCKER', warning: 'WARNING' };   // ordinary lines carry no word at all
 var MAX_ROWS = 3000;
+var MAX_PINNED = 5;
 
-var lines = [];          // every line read so far
-var queue = [];          // sample lines still to drip in
-var mode = 'sample';     // 'sample' or 'file'
+var lines = [];
+var mode = 'real';       // 'real', 'sample' or 'file'
 var fileName = '';
-var paused = false;
-var timer = null;
-var seen = 0;            // lines before this index have been looked at
+var openedAt = Date.now();
 var follow = true;
-var lastRead = Date.now();
 var expanded = {};
-var filters = { blocker: true, warning: true, info: true, chat: '', source: '', q: '' };
-var chips = {};
+var sinceIndex = -1;     // lines from this index on are new since the last visit (-1: none)
+var filters = { loud: false, who: '', q: '' };
+var waits = [];          // the "waiting 5 minutes" bits, kept so they can tick
 
-var logEl = $('log'), stripEl = $('strip');
+var logEl = $('log'), rowsEl = $('rows');
 
 /* ---------- reading lines ---------- */
 
@@ -286,21 +380,14 @@ function normLevel(v) {
   return 'info';
 }
 function str(v) { return (v === undefined || v === null) ? '' : String(v); }
-
 function num(v) {
   if (typeof v === 'number' && isFinite(v)) return v;
   if (typeof v === 'string' && v.trim() !== '' && isFinite(+v)) return +v;
   return null;
 }
 function first(a, b) { return a !== null ? a : b; }
-
-// What a chat can say about itself with "chat_status": the word on the strip, and the level it implies.
-var STATUS = {
-  working: { word: 'working', level: 'info', says: 'is working' },
-  blocked: { word: 'blocked', level: 'blocker', says: 'is blocked' },
-  question: { word: 'has a question', level: 'warning', says: 'has a question for you' },
-  finished: { word: 'finished', level: 'info', says: 'has finished' }
-};
+var LOUDNESS = { info: 0, warning: 1, blocker: 2 };
+function louder(a, b) { return LOUDNESS[b] > LOUDNESS[a] ? b : a; }
 
 // A link is only made clickable when it is a web address or a full file path. Anything else stays plain text.
 function safeHref(v) {
@@ -318,58 +405,63 @@ function safeHref(v) {
   } catch (e) { return ''; }
 }
 
-function sentence(s) { s = s.trim(); return /[.!?]["')”]?$/.test(s) ? s : s + '.'; }
-
-// When a line has no message of its own, say what happened in one plain sentence, from the other fields.
-function buildMessage(l, name) {
-  if (l.watch && l.ruleSentence) return sentence(l.ruleSentence);
-  var parts = [], wantRule = false;
-  if (name.toLowerCase() === 'chat' || (!name && l.chatStatus)) {
-    if (!l.chatStatus) return '';
-    parts.push((l.chatTitle || 'A chat') + ' says it ' + STATUS[l.chatStatus].says + '.');
-  } else {
-    var who = name ? name.charAt(0).toUpperCase() + name.slice(1) : 'Something unnamed';
-    if (l.kind === 'started') return who + ' started.';
-    if (l.outcome === 'blocked') { parts.push(who + ' blocked this.'); wantRule = true; }
-    else if (l.outcome === 'slow') parts.push(who + ' finished, but slower than usual.');
-    else if (l.outcome === 'skipped') { parts.push(who + ' was skipped.'); wantRule = true; }
-    else if (l.noOutcome) { parts.push(who + (l.kind === 'finished' ? ' finished' : ' checked') + ', but did not say how it went.'); wantRule = true; }
-    else if (l.kind === 'nothing to do') parts.push(who + ' checked and found nothing to do.');
-    else if (l.kind === 'finished') parts.push(who + ' finished' + (l.outcome ? ': ' + l.outcome : '') + '.');
-    else if (l.outcome) parts.push(who + ': ' + l.outcome + '.');
-    else if (l.ruleSentence || l.examined) parts.push(who + ' reported in.');
-    else return '';
-  }
-  if (l.ruleSentence && (wantRule || !l.examined)) parts.push(sentence(l.ruleSentence));
-  if (l.examined) {
-    var plainThing = /^(the|a|an|all|every|each|this|that|these|those|its|both|\d)/i.test(l.examined);
-    parts.push(sentence((plainThing ? 'Looked at ' : 'What it looked at: ') + l.examined));
-  }
-  return parts.join(' ');
-}
-
-var KNOWN = ['message', 'level', 'source', 'scaffold', 'scaffold_name', 'kind', 'outcome', 'rule', 'rule_id', 'chat_id', 'chat_title', 'chat_status'];
+var KNOWN = ['actor', 'verb', 'message', 'level', 'source', 'scaffold', 'scaffold_name', 'kind', 'outcome', 'rule', 'rule_id', 'chat_id', 'chat_title', 'chat_status'];
 var REAL_KINDS = ['started', 'finished', 'checked-nothing-to-do'];
 var OUTCOMES = ['ok', 'slow', 'blocked', 'skipped'];
-var LOUDNESS = { info: 0, warning: 1, blocker: 2 };
-function louder(a, b) { return LOUDNESS[b] > LOUDNESS[a] ? b : a; }
 
-// The viewer's first shape always names its "source" and carries a "chat" (the sample evening is written this way).
-// Every other line is held to the what's-running rules.
+// Three shapes of line are read. Today's shape names an actor and a verb.
+// The two older ones: the viewer's first shape (names a "source" and a "chat"), and the what's-running shape.
+function isTodaysShape(o) { return o.actor !== undefined || o.verb !== undefined; }
 function isFirstShape(o) { return o.source !== undefined || o.chat !== undefined; }
 
-// Why a what's-running line cannot be read, in the same words its own page uses. '' when it is fine.
+// Why an older what's-running line cannot be read, in the same words its own page uses. '' when it is fine.
 function whyUnreadable(o) {
-  if (isFirstShape(o)) return '';
+  if (isTodaysShape(o) || isFirstShape(o)) return '';
   if (isNaN(Date.parse(o.time))) return 'its time could not be read';
   var kind = str(o.kind).trim().toLowerCase();
   if (REAL_KINDS.indexOf(kind) < 0) return 'its kind \'' + kind + '\' is not one of started, finished, checked-nothing-to-do';
   return '';
 }
 
-// One log line, in either shape (the viewer's first one, or the what's-running one), becomes the same thing inside.
+// Today's shape: time, actor, verb, target, where, level, detail, link, kind,
+// plus optional reason, needs_you, thread, resolves (and resolves_thread, to close a different thread).
+function readToday(o, prevTime, raw) {
+  var tm = Date.parse(o.time);
+  var verb = str(o.verb).trim(), known = VERBS.hasOwnProperty(verb.toLowerCase()) ? VERBS[verb.toLowerCase()] : null;
+  var target = str(o.target).trim(), reason = str(o.reason).trim();
+  var level = normLevel(o.level);
+  if (known && known.atLeast) level = louder(level, known.atLeast);
+  var what = known ? known.show : verb;
+  if (target) what += (what ? ' ' : '') + target;
+  if (reason && known && known.atLeast) what += ': ' + reason;
+  var linkText = str(o.link).trim();
+  return {
+    time: isNaN(tm) ? prevTime : tm,
+    who: str(o.actor).trim() || '(no name given)', what: what || '(the log did not say)', level: level,
+    verb: verb.toLowerCase(), target: target, reason: reason,
+    detail: str(o.detail).trim(), where: str(o.where).trim(), linkText: linkText, href: safeHref(linkText),
+    needsYou: o.needs_you === true, thread: str(o.thread).trim(), resolves: o.resolves === true,
+    resolvesThreads: [].concat(o.resolves_thread === undefined || o.resolves_thread === null ? [] : o.resolves_thread).map(str),
+    chatId: '', extras: [], raw: raw
+  };
+}
+
+/* ----- the two older shapes ----- */
+
+function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
+function duration(s) {
+  if (s < 1) return 'less than a second';
+  if (s < 90) return plural(Math.round(s), 'second');
+  if (s < 5400) return plural(Math.round(s / 60), 'minute');
+  if (s < 129600) return plural(Math.round(s / 3600), 'hour');
+  return plural(Math.round(s / 86400), 'day');
+}
+var CHAT_SAYS = { working: 'said it is working', blocked: 'said it is blocked', question: 'has a question for you', finished: 'said it has finished' };
+var CHAT_LEVEL = { working: 'info', blocked: 'blocker', question: 'warning', finished: 'info' };
+var WATCH_WORDS = { 'ok': 'Back to normal.', 'slow': 'Late.', 'blocked': 'Blocking. It has waited too long.' };
+
 // "names" holds the plain name each automation gave for itself anywhere in the file.
-function normalise(o, prevTime, raw, names) {
+function readOlder(o, prevTime, raw, names) {
   var real = !isFirstShape(o);
   var tm = Date.parse(o.time);
   var chat = (o.chat && typeof o.chat === 'object') ? o.chat : null;
@@ -377,48 +469,87 @@ function normalise(o, prevTime, raw, names) {
   var kind = str(o.kind).trim().toLowerCase();
   if (kind === 'checked-nothing-to-do') kind = 'nothing to do';
   var status = str(o.chat_status).trim().toLowerCase();
-  if (!STATUS.hasOwnProperty(status)) status = '';
+  if (!CHAT_SAYS.hasOwnProperty(status)) status = '';
   var scaffold = str(o.scaffold).trim();
   var plainName = str(o.scaffold_name).trim() || (scaffold && names ? str(names[scaffold.toLowerCase()]) : '');
   var name = str(o.source).trim() || plainName || scaffold || (status ? 'chat' : '');
   var watch = (scaffold || name).toLowerCase() === 'watcher';   // a reading of how long something has waited, not a job that ran
+  var isChat = name.toLowerCase() === 'chat';
+  var chatId = chat ? str(chat.id || chat.title) : str(o.chat_id || o.chat_title);
+  var chatTitle = chat ? str(chat.title || chat.id) : str(o.chat_title || o.chat_id);
+  var outcome = str(o.outcome).trim().toLowerCase();
+  var ruleSentence = rule ? str(rule.sentence) : (typeof o.rule === 'string' ? o.rule : '');
+  var examined = str(o.examined).trim(), stage = str(o.stage).trim();
   var tookMs = num(o.duration_ms), usualMs = num(o.usual_ms);
-  var linkText = str(o.link).trim();
-  var l = {
-    time: isNaN(tm) ? prevTime : tm,
-    chatId: chat ? str(chat.id || chat.title) : str(o.chat_id || o.chat_title),
-    chatTitle: chat ? str(chat.title || chat.id) : str(o.chat_title || o.chat_id),
-    source: name || '(no source given)', scaffold: scaffold, kind: kind, stage: str(o.stage).trim(), outcome: str(o.outcome).trim().toLowerCase(),
-    ruleId: rule ? str(rule.id) : str(o.rule_id),
-    ruleSentence: rule ? str(rule.sentence) : (typeof o.rule === 'string' ? o.rule : ''),
-    examined: str(o.examined).trim(),
-    // duration_ms and usual_ms only ever mean run times, so a watcher line never gets a "took".
-    took: watch ? null : first(num(o.took_seconds), tookMs === null ? null : tookMs / 1000),
-    usual: watch ? null : first(num(o.usual_seconds), usualMs === null ? null : usualMs / 1000),
-    usualFrom: watch ? '' : str(o.usual_source).trim(),
-    waited: null, lateAfter: null,
-    watch: watch,
-    chatStatus: status, linkText: linkText, href: safeHref(linkText), raw: raw
-  };
+  var took = watch ? null : first(num(o.took_seconds), tookMs === null ? null : tookMs / 1000);
+  var usual = watch ? null : first(num(o.usual_seconds), usualMs === null ? null : usualMs / 1000);
+  var usualFrom = watch ? '' : str(o.usual_source).trim();
+  var waited = null, lateAfter = null;
   if (watch) {
     // The wait has its own two numbers. Watcher lines written before that change used the run-time names for it.
     var w = first(num(o.waited_ms), tookMs), la = first(num(o.late_after_ms), usualMs);
-    l.waited = w === null ? null : w / 1000;
-    l.lateAfter = la === null ? null : la / 1000;
+    waited = w === null ? null : w / 1000;
+    lateAfter = la === null ? null : la / 1000;
   }
-  var implied = l.outcome === 'blocked' ? 'blocker' : (l.outcome === 'slow' || l.outcome === 'skipped') ? 'warning' : 'info';
+  var implied = outcome === 'blocked' ? 'blocker' : (outcome === 'slow' || outcome === 'skipped') ? 'warning' : 'info';
+  var level, noOutcome = false;
   if (!real) {
     // The viewer's first shape: a written level is taken as written.
-    l.level = str(o.level).trim() ? normLevel(o.level) : implied !== 'info' ? implied : status ? STATUS[status].level : 'info';
+    level = str(o.level).trim() ? normLevel(o.level) : implied !== 'info' ? implied : status ? CHAT_LEVEL[status] : 'info';
   } else {
     // A good run must say "ok": a closing line with no outcome, or one nobody knows, is a warning.
-    l.noOutcome = (kind === 'finished' || kind === 'nothing to do') && OUTCOMES.indexOf(l.outcome) < 0;
-    if (l.noOutcome) implied = 'warning';
+    noOutcome = (kind === 'finished' || kind === 'nothing to do') && OUTCOMES.indexOf(outcome) < 0;
+    if (noOutcome) implied = 'warning';
     // A written level can make the line louder than its outcome implies, never quieter.
-    l.level = louder(implied, str(o.level).trim() ? normLevel(o.level) : status ? STATUS[status].level : 'info');
+    level = louder(implied, str(o.level).trim() ? normLevel(o.level) : status ? CHAT_LEVEL[status] : 'info');
   }
-  l.message = str(o.message).trim() ? str(o.message) : (buildMessage(l, name) || '(no message given)');
-  return l;
+
+  // The words on the line, built from the fields. The old "message" sentence moves into the detail.
+  var who, what, verb = '', asks = false;
+  var on = chatTitle ? ' on ' + chatTitle : '';
+  if (isChat || (!name && status)) {
+    who = chatTitle || 'A chat';
+    asks = status === 'question' || (!status && kind === 'status' && level === 'warning');
+    if (status) what = CHAT_SAYS[status];
+    else if (level === 'blocker' || outcome === 'blocked') what = CHAT_SAYS.blocked;
+    else if (asks) what = CHAT_SAYS.question;
+    else if (stage === 'landed') what = 'landed';
+    else if (stage === 'landing check') what = 'asked to land';
+    else if (stage === 'working') what = CHAT_SAYS.working;
+    else what = 'reported in';
+  } else {
+    who = name ? name.charAt(0).toUpperCase() + name.slice(1) : '(no name given)';
+    if (watch) what = 'checked how long something has waited';
+    else if (kind === 'started') what = 'started' + on;
+    else if (outcome === 'blocked') { verb = 'held'; what = 'held' + (chatTitle ? ' ' + chatTitle : ' its run'); }
+    else if (outcome === 'slow') what = 'finished slowly' + on;
+    else if (outcome === 'skipped') what = 'was skipped' + on;
+    else if (noOutcome) what = (kind === 'finished' ? 'finished' : 'checked') + ' without saying how it went';
+    else if (kind === 'nothing to do') what = 'found nothing to do';
+    else if (kind === 'finished') what = 'finished' + on;
+    else if (kind === 'tripwire') what = (level === 'info' ? 'checked' : 'raised a flag') + on;
+    else what = 'reported in' + on;
+  }
+
+  var extras = [];
+  if (ruleSentence) extras.push(['Rule', ruleSentence]);
+  if (examined) extras.push(['Looked at', examined]);
+  if (noOutcome) extras.push(['Result', (outcome ? '"' + outcome + '" is not a result this viewer knows.' : 'The log did not say how it went.') + ' A good run must say "ok".']);
+  else if (watch && outcome) extras.push(['Result', WATCH_WORDS[outcome] || outcome]);
+  if (watch && waited !== null) extras.push(['How long', 'has been waiting ' + duration(waited) + (lateAfter !== null ? '; it counts as late after ' + duration(lateAfter) : '')]);
+  else if (took !== null) extras.push(['How long', 'took ' + duration(took) + (usual !== null ? ' (usually ' + duration(usual) + (usualFrom ? ', going by ' + usualFrom : '') + ')' : '')]);
+  if (scaffold && scaffold.toLowerCase() !== who.toLowerCase()) extras.push(['Fixed name', scaffold]);
+
+  var linkText = str(o.link).trim();
+  var calm = level === 'info' && (isChat || (kind === 'finished' && outcome === 'ok'));
+  return {
+    time: isNaN(tm) ? prevTime : tm,
+    who: who, what: what, level: level, verb: verb, target: '', reason: '',
+    detail: str(o.message).trim(), where: stage ? 'Stage: ' + stage : '', linkText: linkText, href: safeHref(linkText),
+    needsYou: asks, thread: '', resolves: false, resolvesThreads: [],
+    chatId: chatId, older: true, closeKey: who + '\u0001' + chatId, calm: calm,
+    extras: extras, raw: raw
+  };
 }
 
 function parseText(text) {
@@ -435,16 +566,19 @@ function parseText(text) {
   });
   var out = [], prevTime = null;
   rows.forEach(function (r) {
-    var line;
+    var l;
     if (r.why) {
-      line = { bad: true, why: r.why, notJson: r.o === null, level: 'warning', time: prevTime, chatId: '', chatTitle: '', source: 'Log viewer', message: 'Unreadable log line', raw: r.raw };
+      l = { bad: true, why: r.why, notJson: r.o === null, level: 'warning', time: prevTime, who: 'Log viewer', what: 'could not read a line of the log',
+        verb: '', target: '', reason: '', detail: '', where: '', linkText: '', href: '', needsYou: false, thread: '', resolves: false, resolvesThreads: [], chatId: '', extras: [], raw: r.raw };
+    } else if (isTodaysShape(r.o)) {
+      l = readToday(r.o, prevTime, r.raw);
     } else {
-      line = normalise(r.o, prevTime, r.raw, names);
+      l = readOlder(r.o, prevTime, r.raw, names);
     }
-    if (line.time !== null) prevTime = line.time;
-    line.hay = [LEVEL_WORD[line.level], line.source, line.scaffold, line.chatTitle, line.message, line.ruleSentence, line.examined,
-      line.stage, line.outcome, line.kind, line.chatStatus ? STATUS[line.chatStatus].word : '', line.linkText, line.bad ? line.raw : ''].join(' \n ').toLowerCase();
-    out.push(line);   // kept in the order of the file, never sorted by time
+    if (l.time !== null) prevTime = l.time;
+    l.hay = [LEVEL_WORD[l.level] || '', l.who, l.what, l.detail, l.where, l.linkText, l.bad ? l.raw : '',
+      l.extras.map(function (x) { return x[1]; }).join(' \n ')].join(' \n ').toLowerCase();
+    out.push(l);   // kept in the order of the file, never sorted by time
   });
   return out;
 }
@@ -453,411 +587,354 @@ function parseText(text) {
 
 function two(n) { return (n < 10 ? '0' : '') + n; }
 function clock(ms) {
-  if (ms === null) return '--:--:--';
+  if (ms === null) return '--:--';
   var d = new Date(ms);
-  return two(d.getHours()) + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds());
+  return two(d.getHours()) + ':' + two(d.getMinutes());
 }
-function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
-function duration(s) {
-  if (s < 1) return 'less than a second';
-  if (s < 90) return plural(Math.round(s), 'second');
-  if (s < 5400) return plural(Math.round(s / 60), 'minute');
-  return plural(Math.round(s / 360) / 10, 'hour');
+var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function dayKey(ms) { var d = new Date(ms); return d.getFullYear() * 10000 + d.getMonth() * 100 + d.getDate(); }
+function dayName(ms) { var d = new Date(ms); return DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()]; }
+function waitedWords(ms) {
+  var s = (Date.now() - ms) / 1000;
+  return s >= 60 ? 'waiting ' + duration(s) : 'just now';
 }
-function isSlow(l) {
-  return !l.watch && l.took !== null && l.usual !== null && l.usual > 0 && (l.outcome === 'slow' || l.took >= l.usual * 2);
+function nameList(a) {
+  return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
 }
-var KIND_WORDS = {
-  'started': 'It started.', 'finished': 'It finished.', 'nothing to do': 'It ran and found nothing to do.',
-  'status': 'A chat reporting its own status.', 'tripwire': 'A tripwire, checked on a timer.'
-};
-var OUTCOME_WORDS = {
-  'ok': 'Fine.', 'slow': 'Passed, but slower than usual.', 'blocked': 'Held. Something needs sorting out.', 'skipped': 'Skipped.'
-};
-var WATCH_WORDS = { 'ok': 'Back to normal.', 'slow': 'Late.', 'blocked': 'Blocking. It has waited too long.' };
 
-/* ---------- one row ---------- */
+/* ---------- what is still open ---------- */
+
+// Does the later line "l" close the open line "o"?
+function closes(l, o) {
+  if (o.thread) {
+    return (l.thread === o.thread && (l.resolves || l.verb === 'released')) || l.resolvesThreads.indexOf(o.thread) >= 0;
+  }
+  if (o.older) return !!l.older && l.closeKey === o.closeKey && l.calm;   // older shapes: the same check passes, or the same chat speaks calmly again
+  // A blocker with no thread is released by a later "released" line about the same thing.
+  return o.level === 'blocker' && l.verb === 'released' && !!o.target && l.target.toLowerCase() === o.target.toLowerCase();
+}
+function openItems() {
+  var open = [];
+  lines.forEach(function (l, i) {
+    if (l.bad) return;
+    open = open.filter(function (x) { return !closes(l, x.line); });
+    if (l.needsYou || l.level === 'blocker') open.push({ i: i, line: l });
+  });
+  return open;
+}
+
+function updateWaiting() {
+  var open = openItems();
+  var askers = [], blocked = 0, seen = {};
+  open.forEach(function (x) {
+    if (x.line.level === 'blocker') blocked++;
+    if (x.line.needsYou && !seen[x.line.who]) { seen[x.line.who] = 1; askers.push(x.line.who); }
+  });
+
+  // Who was active on the newest day in the log. The person being asked is left out of the count.
+  var newest = null, you = {};
+  lines.forEach(function (l) {
+    if (l.time !== null && (newest === null || l.time > newest)) newest = l.time;
+    if (l.needsYou && l.target) you[l.target] = 1;
+  });
+  var parts = [];
+  if (newest !== null) {
+    var key = dayKey(newest), names = {}, chats = {};
+    lines.forEach(function (l) {
+      if (l.bad || l.time === null || dayKey(l.time) !== key) return;
+      if (l.chatId) chats[l.chatId] = 1;
+      if (!you[l.who]) names[l.who] = 1;
+    });
+    var nChats = Object.keys(chats).length, n = Object.keys(names).length;
+    var when = key === dayKey(Date.now()) ? 'today' : 'on ' + dayName(newest);
+    parts.push(nChats ? plural(nChats, 'chat') + ' ' + when + '.' : n + ' active ' + when + '.');
+  }
+  parts.push(askers.length ? nameList(askers) + (askers.length === 1 ? ' is' : ' are') + ' waiting on you.' : 'Nothing is waiting on you.');
+  parts.push(blocked ? (blocked === 1 ? '1 thing is blocked.' : blocked + ' things are blocked.') : 'Nothing is blocked.');
+  $('summary').textContent = parts.join(' ');
+
+  var ul = $('pinned');
+  ul.textContent = '';
+  waits = [];
+  open.slice(-MAX_PINNED).forEach(function (x) {
+    var l = x.line, li = el('li'), b = el('button');
+    b.type = 'button';
+    b.setAttribute('data-i', x.i);
+    b.title = 'Go to this line in the log';
+    if (LEVEL_WORD[l.level]) { b.appendChild(el('span', 'lv ' + l.level, LEVEL_WORD[l.level])); b.appendChild(document.createTextNode(' ')); }
+    b.appendChild(el('span', 'who', l.who));
+    b.appendChild(document.createTextNode(' ' + l.what));
+    if (l.time !== null) {
+      var w = el('span', 'quiet', ' · ' + waitedWords(l.time));
+      waits.push({ span: w, time: l.time });
+      b.appendChild(w);
+    }
+    li.appendChild(b);
+    ul.appendChild(li);
+  });
+  if (open.length > MAX_PINNED) ul.appendChild(el('li', 'more-note', 'and ' + (open.length - MAX_PINNED) + ' older ones'));
+  ul.hidden = !open.length;
+}
+$('pinned').addEventListener('click', function (ev) {
+  var b = ev.target.closest ? ev.target.closest('button') : null;
+  if (b) goTo(+b.getAttribute('data-i'));
+});
+
+function updateCaption() {
+  var c = $('caption');
+  if (mode === 'sample') { c.textContent = 'A made-up evening from the version 1 test. None of this happened.'; return; }
+  if (mode === 'file') {
+    var s = Math.round((Date.now() - openedAt) / 1000), bad = 0;
+    lines.forEach(function (l) { if (l.bad) bad++; });
+    c.textContent = 'File: ' + fileName + ', opened ' + (s < 60 ? 'just now' : duration(s) + ' ago') + '. It is not re-read.' +
+      (bad ? ' ' + plural(bad, 'line') + ' could not be read.' : '');
+    return;
+  }
+  var a = null, b = null;
+  lines.forEach(function (l) { if (l.time === null) return; if (a === null || l.time < a) a = l.time; if (b === null || l.time > b) b = l.time; });
+  var span = '';
+  if (a !== null) {
+    var da = new Date(a), db = new Date(b);
+    if (dayKey(a) === dayKey(b)) span = ' from ' + db.getDate() + ' ' + MONTHS[db.getMonth()];
+    else span = ' from ' + da.getDate() + (da.getMonth() === db.getMonth() ? '' : ' ' + MONTHS[da.getMonth()]) + ' to ' + db.getDate() + ' ' + MONTHS[db.getMonth()];
+  }
+  c.textContent = 'Real events' + span + ', rebuilt from GitHub and chat messages';
+}
+setInterval(function () {
+  waits.forEach(function (w) { w.span.textContent = ' · ' + waitedWords(w.time); });
+  if (mode === 'file') updateCaption();
+}, 30000);
+
+/* ---------- rows ---------- */
 
 function matches(l) {
-  if (!filters[l.level]) return false;
-  if (filters.chat && l.chatId !== filters.chat) return false;
-  if (filters.source && l.source !== filters.source) return false;
+  if (filters.loud && l.level === 'info') return false;
+  if (filters.who && l.who !== filters.who) return false;
   if (filters.q && l.hay.indexOf(filters.q) < 0) return false;
   return true;
 }
 
-function buildMore(l) {
-  var more = el('div', 'more');
-  var dl = el('dl');
-  function add(k, v, id) {
-    dl.appendChild(el('dt', '', k));
-    var dd = el('dd', '', v);
-    if (id) { dd.appendChild(document.createTextNode(' ')); dd.appendChild(el('span', 'id', '(rule "' + id + '")')); }
-    dl.appendChild(dd);
-  }
-  if (l.bad) {
-    add('What happened', 'This line of the log file could not be read' + (l.why && !l.notJson ? ': ' + l.why + '.' : '. It may be half-written or damaged.'));
-    dl.appendChild(el('dt', '', 'Raw text'));
-    var dd = el('dd'); dd.appendChild(el('pre', '', l.raw)); dl.appendChild(dd);
-    more.appendChild(dl);
-    return more;
-  }
-  var automation = l.source.toLowerCase() !== 'chat';
-  if (l.ruleSentence) add('Rule', l.ruleSentence, l.ruleId);
-  else if (automation) add('Rule', 'The log did not say which rule caused this.');
-  if (l.examined) add('What it looked at', l.examined);
-  else if (automation && l.kind !== 'started') add('What it looked at', 'The log did not say.');
-  if (l.watch) {
-    add('What this line is', 'A watch: a reading of how long something has been waiting.');
-    if (l.outcome) add('Result', WATCH_WORDS[l.outcome] || l.outcome);
-  } else {
-    if (l.kind) add('What this line is', KIND_WORDS[l.kind] || l.kind);
-    if (l.noOutcome) add('Result', (l.outcome ? '"' + l.outcome + '" is not a result this viewer knows.' : 'The log did not say how it went.') + ' A good run must say "ok", so this is shown as a warning.');
-    else if (l.outcome) add('Result', OUTCOME_WORDS[l.outcome] || l.outcome);
-  }
-  if (l.stage) add('Stage of the work', l.stage);
-  if (l.watch && l.waited !== null) add('How long', 'has been waiting ' + duration(l.waited) + (l.lateAfter !== null ? '; it counts as late after ' + duration(l.lateAfter) : ''));
-  else if (l.took !== null) add('How long', 'took ' + duration(l.took) + (l.usual !== null ? ' (usually ' + duration(l.usual) + (l.usualFrom ? ', going by ' + l.usualFrom : '') + ')' : ''));
-  if (l.chatStatus) add('The chat says', 'it ' + STATUS[l.chatStatus].says);
-  if (l.linkText) {
-    dl.appendChild(el('dt', '', 'Link'));
-    var ld = el('dd');
-    if (l.href) ld.appendChild(linkTo(l, l.linkText, ''));
-    else ld.textContent = l.linkText + ' (not clickable: only web addresses and full file paths can be opened from here)';
-    dl.appendChild(ld);
-  }
-  add('From', automation ? l.source : 'the chat itself');
-  if (l.scaffold && l.scaffold !== l.source) add('Its fixed name in the log', l.scaffold);
-  add('About', l.chatTitle ? 'the chat "' + l.chatTitle + '"' : 'no single chat');
-  add('When', l.time === null ? 'The log did not give a time.' : new Date(l.time).toLocaleString());
-  more.appendChild(dl);
-  return more;
-}
-
-function linkTo(l, text, cls) {
-  var a = el('a', cls, text);
+function linkTo(l) {
+  var a = el('a', '', l.linkText);
   a.href = l.href;            // already checked: a web address or a file path, nothing else
   a.target = '_blank';
   a.rel = 'noopener noreferrer';
-  a.title = 'Opens in a new tab: ' + l.linkText;
   return a;
 }
+function factsFor(l) {
+  var dl = el('dl');
+  function add(k, v, node) {
+    dl.appendChild(el('dt', '', k));
+    var dd = el('dd', '', node ? null : v);
+    if (node) dd.appendChild(node);
+    dl.appendChild(dd);
+  }
+  if (l.bad) {
+    add('Why', 'This line of the log file could not be read' + (l.why && !l.notJson ? ': ' + l.why + '.' : '. It may be half-written or damaged.'));
+    add('Raw text', '', el('pre', '', l.raw));
+    return dl;
+  }
+  if (l.detail) add('Detail', l.detail);
+  l.extras.forEach(function (x) { add(x[0], x[1]); });
+  if (l.where) add('Where', l.where);
+  if (l.linkText) { if (l.href) add('Link', '', linkTo(l)); else add('Link', l.linkText); }
+  if (!dl.firstChild) add('Detail', 'Nothing more was written down for this line.');
+  return dl;
+}
+function buildMore(group) {
+  var more = el('div', 'more');
+  group.forEach(function (i) {
+    var one = el('div', 'one');
+    if (group.length > 1) one.appendChild(el('div', 'at', clock(lines[i].time)));
+    one.appendChild(factsFor(lines[i]));
+    more.appendChild(one);
+  });
+  return more;
+}
 
-function buildRow(l, i, isNew) {
-  var row = el('div', 'row ' + l.level + (isNew ? ' new' : '') + (l.href ? ' haslink' : ''));
-  row.setAttribute('data-i', i);
+// A group is one row: usually one line, or several in a row that say the same thing.
+var groups = [];
+function buildRow(group) {
+  var l = lines[group[group.length - 1]];          // the latest one gives the time
+  var row = el('div', 'row' + (l.level !== 'info' ? ' ' + l.level : ''));
+  row.setAttribute('data-k', group[0]);
   var b = el('button', 'line');
   b.type = 'button';
   b.setAttribute('aria-expanded', 'false');
   b.appendChild(el('span', 't', clock(l.time)));
-  b.appendChild(el('span', 'lv', LEVEL_WORD[l.level]));
-  b.appendChild(el('span', 'src', l.source));
-  b.appendChild(el('span', 'chat' + (l.chatTitle ? '' : ' none'), l.chatTitle || '-'));
-  var msg = el('span', 'msg', l.message);
-  if (!l.bad && isSlow(l)) msg.appendChild(el('span', 'slow', ' (usually ' + duration(l.usual) + ', took ' + duration(l.took) + ')'));
-  b.appendChild(msg);
+  b.appendChild(el('span', 'who', l.who));
+  var what = el('span', 'what');
+  if (LEVEL_WORD[l.level]) what.appendChild(el('span', 'lv ' + l.level, LEVEL_WORD[l.level]));
+  what.appendChild(document.createTextNode((LEVEL_WORD[l.level] ? ' ' : '') + l.what));
+  if (group.length > 1) {
+    what.appendChild(document.createTextNode(' '));
+    var x = el('span', 'times', '×' + group.length);
+    x.title = group.length + ' times in a row';
+    what.appendChild(x);
+  }
+  b.appendChild(what);
+  var chev = el('span', 'chev', '›');
+  chev.setAttribute('aria-hidden', 'true');
+  b.appendChild(chev);
   row.appendChild(b);
-  if (l.href) row.appendChild(linkTo(l, 'open', 'golink'));
-  if (expanded[i]) openRow(row, l);
+  if (expanded[group[0]]) openRow(row, group);
   return row;
 }
-function openRow(row, l) {
+function openRow(row, group) {
   row.classList.add('open');
   row.firstChild.setAttribute('aria-expanded', 'true');
-  row.appendChild(buildMore(l));
+  row.appendChild(buildMore(group));
 }
-logEl.addEventListener('click', function (ev) {
+function groupOf(k) {
+  for (var g = 0; g < groups.length; g++) if (groups[g][0] === k) return groups[g];
+  return null;
+}
+rowsEl.addEventListener('click', function (ev) {
   var b = ev.target.closest ? ev.target.closest('.line') : null;
   if (!b) return;
-  var row = b.parentNode, i = +row.getAttribute('data-i');
-  if (expanded[i]) {
-    delete expanded[i];
+  var row = b.parentNode, k = +row.getAttribute('data-k');
+  if (expanded[k]) {
+    delete expanded[k];
     row.classList.remove('open');
     b.setAttribute('aria-expanded', 'false');
     var more = row.querySelector('.more');
     if (more) row.removeChild(more);
   } else {
-    expanded[i] = true;
-    openRow(row, lines[i]);
-    if (follow) toBottom();
+    expanded[k] = true;
+    openRow(row, groupOf(k));
+    row.scrollIntoView({ block: 'nearest' });   // keep the line you clicked, and what opened under it, on screen
   }
 });
-
-/* ---------- the list ---------- */
 
 function toBottom() { logEl.scrollTop = logEl.scrollHeight; }
 
 function render() {
-  logEl.textContent = '';
-  var shown = [];
-  for (var i = 0; i < lines.length; i++) if (matches(lines[i])) shown.push(i);
-  var from = Math.max(0, shown.length - MAX_ROWS);
-  if (from > 0) logEl.appendChild(el('div', 'note', 'Only the newest ' + MAX_ROWS + ' matching lines are drawn. Narrow the filters to see older ones.'));
+  rowsEl.textContent = '';
+  groups = [];
+  var prev = null;
+  for (var i = 0; i < lines.length; i++) {
+    var l = lines[i];
+    if (!matches(l)) continue;
+    var same = prev !== null && lines[prev].who === l.who && lines[prev].what === l.what && lines[prev].level === l.level &&
+      !l.bad && i !== sinceIndex && (l.time === null || lines[prev].time === null || dayKey(l.time) === dayKey(lines[prev].time));
+    if (same) groups[groups.length - 1].push(i); else groups.push([i]);
+    prev = i;
+  }
+  var from = Math.max(0, groups.length - MAX_ROWS);
   var frag = document.createDocumentFragment();
-  for (var k = from; k < shown.length; k++) frag.appendChild(buildRow(lines[shown[k]], shown[k], false));
-  logEl.appendChild(frag);
-  if (!lines.length) logEl.appendChild(el('div', 'note', 'The log is empty.'));
-  else if (!shown.length) logEl.appendChild(el('div', 'note', 'No lines match these filters.'));
-  placeDivider();
-  updateCount(shown.length);
+  if (from > 0) frag.appendChild(el('div', 'note', 'Only the newest ' + MAX_ROWS + ' rows are drawn. Search to see older ones.'));
+  var day = null;
+  for (var g = from; g < groups.length; g++) {
+    var firstLine = lines[groups[g][0]];
+    if (firstLine.time !== null && dayKey(firstLine.time) !== day) {
+      day = dayKey(firstLine.time);
+      frag.appendChild(el('div', 'day', dayName(firstLine.time)));
+    }
+    if (sinceIndex > 0 && groups[g][0] >= sinceIndex && (g === from || groups[g - 1][0] < sinceIndex)) {
+      var s = el('div', 'since', 'New since you last looked');
+      s.setAttribute('role', 'separator');
+      frag.appendChild(s);
+    }
+    frag.appendChild(buildRow(groups[g]));
+  }
+  rowsEl.appendChild(frag);
+  if (!lines.length) rowsEl.appendChild(el('div', 'note', 'The log is empty.'));
+  else if (!groups.length) rowsEl.appendChild(el('div', 'note', filters.loud && !filters.q && !filters.who ? 'No warnings or blockers.' : 'No lines match. Clear the search, or choose Everything and Everyone.'));
   if (follow) toBottom();
   updateJump();
 }
 
-var divider = el('div', 'divider');
-divider.setAttribute('role', 'separator');
-divider.appendChild(el('span', 'dtext'));
-var seenBtn = el('button', '', 'Mark as seen');
-seenBtn.type = 'button';
-seenBtn.id = 'seen';
-seenBtn.title = 'Clears this divider. Lines that arrive afterwards will sit below a new one.';
-divider.appendChild(seenBtn);
-
-function placeDivider() {
-  if (seen >= lines.length) {
-    if (divider.parentNode) divider.parentNode.removeChild(divider);
-    return;
-  }
-  var b = 0, w = 0, n = lines.length - seen;
-  for (var i = seen; i < lines.length; i++) { if (lines[i].level === 'blocker') b++; else if (lines[i].level === 'warning') w++; }
-  var before = null, rows = logEl.children;
-  for (var r = rows.length - 1; r >= 0; r--) {
-    var di = rows[r].getAttribute('data-i');
-    if (di === null) continue;
-    if (+di >= seen) before = rows[r]; else break;
-  }
-  var text = 'Since you last looked: ' + plural(n, 'new line') + ', ' + plural(b, 'blocker') + ', ' + plural(w, 'warning');
-  if (!before) text += ' (hidden by the filters)';
-  divider.firstChild.textContent = text;
-  if (divider.parentNode !== logEl || divider.nextSibling !== before) logEl.insertBefore(divider, before);
-}
-
-var shownCount = 0;
-function updateCount(n) {
-  if (n !== undefined) shownCount = n;
-  var bad = 0;
-  // Counted for an opened file, the same way the what's-running page counts them. The sample's count stays as it was.
-  if (mode === 'file') for (var i = 0; i < lines.length; i++) if (lines[i].bad && lines[i].why) bad++;
-  $('count').textContent = 'showing ' + shownCount + ' of ' + plural(lines.length, 'line') + (bad ? ' (' + bad + ' unreadable)' : '');
-}
-
-function addLine(l) {
-  var i = lines.length;
-  lines.push(l);
-  if (matches(l)) {
-    var note = logEl.querySelector('.note');
-    if (note && shownCount === 0) note.parentNode.removeChild(note);
-    logEl.appendChild(buildRow(l, i, true));
-    shownCount++;
-  }
-  placeDivider();
-  updateCount();
-  updateStrip();
-  updateSelects();
-  if (follow) toBottom();
+// Jump from a pinned item to its line: make sure it is on screen, open it, and bring it into view.
+function goTo(i) {
+  if (!matches(lines[i])) { filters = { loud: false, who: '', q: '' }; syncControls(); }
+  var g = null;
+  render();
+  for (var n = 0; n < groups.length; n++) if (groups[n].indexOf(i) >= 0) g = groups[n];
+  if (!g) return;
+  expanded[g[0]] = true;
+  follow = false;
+  render();
+  var row = rowsEl.querySelector('.row[data-k="' + g[0] + '"]');
+  if (!row) return;
+  var old = rowsEl.querySelector('.here');
+  if (old) old.classList.remove('here');
+  row.classList.add('here');
+  row.scrollIntoView({ block: 'center' });
+  row.firstChild.focus({ preventScroll: true });
   updateJump();
 }
 
-/* ---------- follow ---------- */
+/* ---------- follow the newest ---------- */
 
 logEl.addEventListener('scroll', function () {
   follow = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 24;
   updateJump();
 });
-function updateJump() { $('jump').hidden = follow; }
+function updateJump() { $('jump').hidden = follow || logEl.scrollHeight <= logEl.clientHeight; }
 $('jump').addEventListener('click', function () { follow = true; toBottom(); updateJump(); });
 window.addEventListener('resize', function () { if (follow) toBottom(); });
 
-/* ---------- chat strip ---------- */
-
-// "said" is the chat's newest line that states its own status, if it ever did. That beats guessing,
-// unless something has blocked the chat since it spoke.
-function chatStatus(l, newest, said) {
-  var age = (l.time !== null && newest !== null) ? Math.max(0, Math.round((newest - l.time) / 60000)) : 0;
-  var word, level = l.level;
-  var blockedNow = l.level === 'blocker' || l.outcome === 'blocked';
-  if (said && !(blockedNow && l !== said)) { word = STATUS[said.chatStatus].word; level = STATUS[said.chatStatus].level; }
-  else if (blockedNow) { word = 'blocked'; level = 'blocker'; }
-  else if (/quiet/i.test(l.source) && l.kind === 'tripwire') word = 'quiet';
-  else if (l.kind === 'status' && l.level === 'warning') word = 'has a question';
-  else if (l.stage === 'landed') word = 'landed';
-  else if (l.stage === 'landing check') word = 'landing check';
-  else if (age >= QUIET_MINUTES) word = 'quiet';
-  else word = 'working';
-  return { word: word, level: level, age: age };
-}
-
-function updateStrip() {
-  var order = [], last = {}, said = {}, newest = null;
-  lines.forEach(function (l) {
-    if (l.time !== null && (newest === null || l.time > newest)) newest = l.time;
-    if (!l.chatId || l.bad) return;
-    if (!last[l.chatId]) order.push(l.chatId);
-    last[l.chatId] = l;
-    if (l.chatStatus) said[l.chatId] = l;
-  });
-  if (!stripEl.firstChild) stripEl.appendChild(el('span', 'label', 'Chats:'));
-  Object.keys(chips).forEach(function (id) {
-    if (!last[id]) { stripEl.removeChild(chips[id]); delete chips[id]; }
-  });
-  order.forEach(function (id) {
-    var l = last[id], s = chatStatus(l, newest, said[id]), c = chips[id];
-    if (!c) {
-      c = chips[id] = el('button', 'chip');
-      c.type = 'button';
-      c.setAttribute('data-chat', id);
-      c.appendChild(el('span', 'nm'));
-      c.appendChild(el('span', 'st'));
-      c.appendChild(el('span', 'age'));
-      stripEl.appendChild(c);
-    }
-    c.className = 'chip ' + s.level;
-    c.children[0].textContent = l.chatTitle + ': ';
-    c.children[1].textContent = s.word;
-    c.children[2].textContent = s.age >= 5 ? ' · ' + s.age + ' min' : '';
-    c.title = 'Latest line: "' + l.message + '"' + (s.age >= 5 ? ' That was ' + plural(s.age, 'minute') + ' before the newest line in the log.' : '') + ' Click to show only this chat.';
-    c.setAttribute('aria-pressed', filters.chat === id ? 'true' : 'false');
-  });
-  if (!order.length && !stripEl.querySelector('.none')) stripEl.appendChild(el('span', 'label none', 'none in this log yet'));
-  else if (order.length) { var nn = stripEl.querySelector('.none'); if (nn) stripEl.removeChild(nn); }
-}
-stripEl.addEventListener('click', function (ev) {
-  var c = ev.target.closest ? ev.target.closest('.chip') : null;
-  if (!c) return;
-  var id = c.getAttribute('data-chat');
-  filters.chat = filters.chat === id ? '' : id;
-  syncControls();
-  render();
-});
-
 /* ---------- filters ---------- */
 
-function fillSelect(sel, firstLabel, items, value) {
-  var sig = items.map(function (x) { return x[0]; }).join('\u0001');
-  if (sel._sig === sig) { sel.value = value; return; }
-  sel._sig = sig;
+function updateWho() {
+  var sel = $('fwho'), seen = {}, names = [];
+  lines.forEach(function (l) { if (!seen[l.who]) { seen[l.who] = 1; names.push(l.who); } });
+  names.sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1; });
   sel.textContent = '';
-  var o = el('option', '', firstLabel); o.value = ''; sel.appendChild(o);
-  items.forEach(function (x) { var p = el('option', '', x[1]); p.value = x[0]; sel.appendChild(p); });
-  sel.value = value;
-}
-function updateSelects() {
-  var chats = [], cs = {}, sources = [], ss = {};
-  lines.forEach(function (l) {
-    if (l.chatId && !cs[l.chatId]) { cs[l.chatId] = 1; chats.push([l.chatId, l.chatTitle]); }
-    if (!ss[l.source]) { ss[l.source] = 1; sources.push([l.source, l.source === 'chat' ? 'chat (a chat’s own status)' : l.source]); }
-  });
-  sources.sort(function (a, b) { return a[1].toLowerCase() < b[1].toLowerCase() ? -1 : 1; });
-  fillSelect($('fchat'), 'All chats', chats, filters.chat);
-  fillSelect($('fsource'), 'All automations', sources, filters.source);
+  var o = el('option', '', 'Everyone'); o.value = ''; sel.appendChild(o);
+  names.forEach(function (n) { var p = el('option', '', n); p.value = n; sel.appendChild(p); });
+  sel.value = filters.who;
 }
 function syncControls() {
-  var btns = document.querySelectorAll('.lvbtn');
-  for (var i = 0; i < btns.length; i++) btns[i].setAttribute('aria-pressed', filters[btns[i].getAttribute('data-level')] ? 'true' : 'false');
-  $('fchat').value = filters.chat;
-  $('fsource').value = filters.source;
+  $('f-all').setAttribute('aria-pressed', filters.loud ? 'false' : 'true');
+  $('f-loud').setAttribute('aria-pressed', filters.loud ? 'true' : 'false');
+  $('fwho').value = filters.who;
   if ($('q').value.trim().toLowerCase() !== filters.q) $('q').value = filters.q;
-  Object.keys(chips).forEach(function (id) { chips[id].setAttribute('aria-pressed', filters.chat === id ? 'true' : 'false'); });
 }
-function changed() { syncControls(); render(); }
-Array.prototype.forEach.call(document.querySelectorAll('.lvbtn'), function (b) {
-  b.addEventListener('click', function () { var lv = b.getAttribute('data-level'); filters[lv] = !filters[lv]; changed(); });
-});
-$('fchat').addEventListener('change', function () { filters.chat = this.value; changed(); });
-$('fsource').addEventListener('change', function () { filters.source = this.value; changed(); });
-$('q').addEventListener('input', function () { filters.q = this.value.trim().toLowerCase(); render(); });
-$('clear').addEventListener('click', function () {
-  filters = { blocker: true, warning: true, info: true, chat: '', source: '', q: '' };
-  $('q').value = '';
-  changed();
-});
+function changed() { follow = true; syncControls(); render(); }
+$('f-all').addEventListener('click', function () { filters.loud = false; changed(); });
+$('f-loud').addEventListener('click', function () { filters.loud = true; changed(); });
+$('fwho').addEventListener('change', function () { filters.who = this.value; changed(); });
+$('q').addEventListener('input', function () { filters.q = this.value.trim().toLowerCase(); follow = true; render(); });
 
-/* ---------- since you last looked ---------- */
+/* ---------- showing a log ---------- */
 
-function markSeen() { seen = lines.length; placeDivider(); }
-seenBtn.addEventListener('click', function () { markSeen(); logEl.focus(); });
-window.addEventListener('blur', markSeen);   // lines that arrive while you are away land below the divider
-
-/* ---------- freshness stamp ---------- */
-
-function ago(ms) {
-  var s = Math.max(0, Math.round((Date.now() - ms) / 1000));
-  return s < 120 ? plural(s, 'second') + ' ago' : s < 7200 ? plural(Math.round(s / 60), 'minute') + ' ago' : plural(Math.round(s / 3600), 'hour') + ' ago';
+// "New since you last looked": remembers how many lines this log had last time. Quietly does nothing if the browser will not keep it.
+function sinceLastLook(key, count) {
+  var was = -1;
+  try {
+    var v = window.localStorage.getItem('logviewer2.seen.' + key);
+    if (v !== null && isFinite(+v)) was = +v;
+    window.localStorage.setItem('logviewer2.seen.' + key, String(count));
+  } catch (e) { was = -1; }
+  return (was > 0 && was < count) ? was : -1;
 }
-function tickStamp() {
-  var st = $('stamp'), stale = Date.now() - lastRead > 20000;
-  if (mode === 'file') {
-    st.textContent = 'Opened the file: ' + ago(lastRead) + ' (it is not re-read)';
-    st.className = '';
-  } else {
-    st.textContent = 'Last read the log: ' + ago(lastRead) + (paused ? ' (paused)' : !queue.length ? ' (replay finished)' : '');
-    st.className = stale ? 'stale' : '';
-  }
-}
-setInterval(tickStamp, 1000);
 
-/* ---------- sample replay ---------- */
-
-function stopTimer() { if (timer) { clearTimeout(timer); timer = null; } }
-function schedule() {
-  stopTimer();
-  if (mode !== 'sample' || paused || !queue.length) return;
-  timer = setTimeout(function () {
-    timer = null;
-    lastRead = Date.now();
-    addLine(queue.shift());
-    updateReplayButtons();
-    tickStamp();
-    schedule();
-  }, 2000 + Math.random() * 2000);
+function show(newMode, newLines, name) {
+  mode = newMode; fileName = name || ''; openedAt = Date.now();
+  lines = newLines; expanded = {}; follow = true;
+  filters = { loud: false, who: '', q: '' };
+  sinceIndex = mode === 'sample' ? -1 : sinceLastLook(mode === 'file' ? 'file.' + fileName : 'real', lines.length);
+  updateWho(); syncControls(); updateCaption(); updateWaiting(); render();
 }
-function updateReplayButtons() {
-  var p = $('pause');
-  p.hidden = mode !== 'sample';
-  p.disabled = mode === 'sample' && !queue.length;
-  p.textContent = paused ? 'Resume' : 'Pause';
-  $('restart').textContent = mode === 'sample' ? 'Restart replay' : 'Back to the sample';
-  var m = $('mode');
-  m.textContent = mode === 'sample' ? 'Sample data, made up' : 'File: ' + fileName;
-  m.className = mode === 'sample' ? '' : 'real';
-}
-function reset(newLines) {
-  stopTimer();
-  lines = newLines; expanded = {}; seen = lines.length; follow = true; lastRead = Date.now();
-  if (filters.chat && !lines.some(function (l) { return l.chatId === filters.chat; })) filters.chat = '';
-  if (filters.source && !lines.some(function (l) { return l.source === filters.source; })) filters.source = '';
-  updateStrip(); updateSelects(); syncControls(); render(); updateReplayButtons(); tickStamp();
-}
-function startSample() {
+function showReal() { show('real', parseText($('real-log').textContent)); }
+function showSample() {
   var all = parseText($('sample-log').textContent);
   var newest = null;
   all.forEach(function (l) { if (l.time !== null && (newest === null || l.time > newest)) newest = l.time; });
-  var shift = newest === null ? 0 : Date.now() - newest;   // move the evening so it ends about now
+  var shift = newest === null ? 0 : Date.now() - newest;   // move the made-up evening so it ends about now
   all.forEach(function (l) { if (l.time !== null) l.time += shift; });
-  var first = Math.round(all.length * 2 / 3);
-  mode = 'sample'; paused = false; fileName = '';
-  queue = all.slice(first);
-  reset(all.slice(0, first));
-  schedule();
+  show('sample', all);
 }
-$('pause').addEventListener('click', function () {
-  paused = !paused;
-  updateReplayButtons(); tickStamp(); schedule();
-});
-$('restart').addEventListener('click', startSample);
-
-/* ---------- opening a real file ---------- */
-
 function openFile(f) {
   if (!f) return;
   var r = new FileReader();
-  r.onload = function () {
-    mode = 'file'; paused = false; queue = []; fileName = f.name;
-    reset(parseText(String(r.result)));
-  };
+  r.onload = function () { show('file', parseText(String(r.result)), f.name); };
   r.onerror = function () {
-    mode = 'file'; paused = false; queue = []; fileName = f.name;
-    reset([{ bad: true, level: 'warning', time: Date.now(), chatId: '', chatTitle: '', source: 'Log viewer', message: 'Could not open the file "' + f.name + '"', raw: 'The browser refused to read this file.', hay: 'warning could not open' }]);
+    show('file', [{ bad: true, why: 'the browser refused to read the file', level: 'warning', time: Date.now(), who: 'Log viewer', what: 'could not open the file "' + f.name + '"',
+      verb: '', target: '', reason: '', detail: '', where: '', linkText: '', href: '', needsYou: false, thread: '', resolves: false, resolvesThreads: [], chatId: '', extras: [],
+      raw: '(nothing was read)', hay: 'warning could not open the file' }], f.name);
   };
   r.readAsText(f);
 }
@@ -876,10 +953,34 @@ window.addEventListener('drop', function (ev) {
   openFile(ev.dataTransfer.files && ev.dataTransfer.files[0]);
 });
 
+/* ---------- the little menu in the corner ---------- */
+
+var menuBtn = $('menubtn'), menu = $('menu');
+function setMenu(open, refocus) {
+  menu.hidden = !open;
+  menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open) menu.querySelector('button').focus();
+  else if (refocus) menuBtn.focus();
+}
+menuBtn.addEventListener('click', function () { setMenu(menu.hidden); });
+document.addEventListener('click', function (ev) {
+  if (!menu.hidden && !menu.contains(ev.target) && ev.target !== menuBtn) setMenu(false);
+});
+document.addEventListener('keydown', function (ev) {
+  if (menu.hidden) return;
+  if (ev.key === 'Escape') { setMenu(false, true); return; }
+  if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+  var items = Array.prototype.slice.call(menu.querySelectorAll('button')), at = items.indexOf(document.activeElement);
+  ev.preventDefault();
+  items[(at + (ev.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+});
+$('m-open').addEventListener('click', function () { setMenu(false, true); $('file').click(); });
+$('m-sample').addEventListener('click', function () { setMenu(false, true); showSample(); });
+$('m-real').addEventListener('click', function () { setMenu(false, true); showReal(); });
+
 /* ---------- go ---------- */
 
-if (window.innerWidth < 600) $('filters').open = false;
-startSample();
+showReal();
 })();
 </script>
 </body>
