@@ -25,7 +25,7 @@ A first version: a plain text log, like a game engine's output window. Nothing e
 
 Double-click `index.html`. It opens in your browser and needs nothing else: no install, no internet.
 
-To look at a real log, press "Open a log file" or drop the file onto the window. A file opened this way is read once; it does not update by itself yet.
+To look at a real log, press "Open a log file" or drop the file onto the window. The real one is `events.jsonl`, in the game's `tools/whats-running` folder. A file opened this way is read once; it does not update by itself yet.
 
 ## The files
 
@@ -35,7 +35,23 @@ To look at a real log, press "Open a log file" or drop the file onto the window.
 
 ## The log line format
 
-The log is a text file with one line per event. Each line is one JSON object:
+The log is a text file with one line per event. Each line is one JSON object.
+
+The viewer reads two shapes of line, and one file may mix them:
+
+- **The what's-running shape.** This is what the real automation writes to `events.jsonl`. It is described in the section "The event log: `events.jsonl`" of `tools/whats-running/README.md` in the game's repository. **That page is the one true format from now on.** Anything new that writes to the log should follow it, not the table below.
+- **The viewer's first shape**, in the table below. The sample evening is written in it, and the viewer keeps reading it.
+
+A real line does not have to carry a level or a message. When the level is missing, the viewer works it out from the result: blocked is a red BLOCKER, slow or skipped is a yellow WARNING, anything else is grey INFO. When the message is missing, the viewer writes one plain sentence from the rule and what was looked at, such as "Key check finished: ok. Looked at the three pages this chat changed."
+
+Two optional extras work in either shape:
+
+| Field | What it holds |
+| --- | --- |
+| `link` | a web address or a full file path that goes with the line. The line gets a small "open" link, and the opened-up line shows the whole link. Both open in a new tab. Anything that is not a web address or a full file path is shown as plain text and cannot be clicked. |
+| `chat_status` | what the chat says about itself: `"working"`, `"blocked"`, `"question"` or `"finished"`. The strip of chats at the top shows this instead of guessing. If something blocks the chat after it last spoke, the strip shows blocked. Chats that never say are still guessed, as before. |
+
+The viewer's first shape:
 
 | Field | What it holds |
 | --- | --- |

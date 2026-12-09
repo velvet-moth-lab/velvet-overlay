@@ -81,6 +81,10 @@ select { max-width: 100%; }
 .more dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 3px 2ch; }
 .more dt { color: var(--dim); } .more dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
 .more .id { color: var(--dim); }
+.more a, .golink { color: var(--accent); }
+.row.haslink { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+.row.haslink .more { grid-column: 1 / -1; }
+.golink { padding: 2px 10px 2px 0; }
 .more pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font: inherit; }
 .divider {
   display: flex; align-items: center; gap: 1ch; color: var(--accent); padding: 5px 10px; font-weight: bold;
@@ -283,34 +287,118 @@ function normLevel(v) {
 }
 function str(v) { return (v === undefined || v === null) ? '' : String(v); }
 
+function num(v) {
+  if (typeof v === 'number' && isFinite(v)) return v;
+  if (typeof v === 'string' && v.trim() !== '' && isFinite(+v)) return +v;
+  return null;
+}
+function first(a, b) { return a !== null ? a : b; }
+
+// What a chat can say about itself with "chat_status": the word on the strip, and the level it implies.
+var STATUS = {
+  working: { word: 'working', level: 'info', says: 'is working' },
+  blocked: { word: 'blocked', level: 'blocker', says: 'is blocked' },
+  question: { word: 'has a question', level: 'warning', says: 'has a question for you' },
+  finished: { word: 'finished', level: 'info', says: 'has finished' }
+};
+
+// A link is only made clickable when it is a web address or a full file path. Anything else stays plain text.
+function safeHref(v) {
+  v = str(v).trim();
+  if (!v || /[\u0000-\u001f]/.test(v)) return '';
+  var href = '';
+  if (/^(https?|file):\/\//i.test(v)) href = v;
+  else if (/^[a-z]:[\\\/]/i.test(v)) href = 'file:///' + encodeURI(v.replace(/\\/g, '/')).replace(/#/g, '%23').replace(/\?/g, '%3F');
+  else if (/^\\\\[^\\]/.test(v)) href = 'file:' + encodeURI(v.replace(/\\/g, '/')).replace(/#/g, '%23').replace(/\?/g, '%3F');
+  else if (/^\/[^\/]/.test(v)) href = 'file://' + encodeURI(v).replace(/#/g, '%23').replace(/\?/g, '%3F');
+  if (!href) return '';
+  try {
+    var u = new URL(href);
+    return (u.protocol === 'http:' || u.protocol === 'https:' || u.protocol === 'file:') ? u.href : '';
+  } catch (e) { return ''; }
+}
+
+function sentence(s) { s = s.trim(); return /[.!?]["')”]?$/.test(s) ? s : s + '.'; }
+
+// When a line has no message of its own, say what happened in one plain sentence, from the other fields.
+function buildMessage(l, name) {
+  if (l.watch && l.ruleSentence) return sentence(l.ruleSentence);
+  var parts = [], wantRule = false;
+  if (name.toLowerCase() === 'chat' || (!name && l.chatStatus)) {
+    if (!l.chatStatus) return '';
+    parts.push((l.chatTitle || 'A chat') + ' says it ' + STATUS[l.chatStatus].says + '.');
+  } else {
+    var who = name ? name.charAt(0).toUpperCase() + name.slice(1) : 'Something unnamed';
+    if (l.kind === 'started') return who + ' started.';
+    if (l.outcome === 'blocked') { parts.push(who + ' blocked this.'); wantRule = true; }
+    else if (l.outcome === 'slow') parts.push(who + ' finished, but slower than usual.');
+    else if (l.outcome === 'skipped') { parts.push(who + ' was skipped.'); wantRule = true; }
+    else if (l.kind === 'nothing to do') parts.push(who + ' checked and found nothing to do.');
+    else if (l.kind === 'finished') parts.push(who + ' finished' + (l.outcome ? ': ' + l.outcome : '') + '.');
+    else if (l.outcome) parts.push(who + ': ' + l.outcome + '.');
+    else if (l.ruleSentence || l.examined) parts.push(who + ' reported in.');
+    else return '';
+  }
+  if (l.ruleSentence && (wantRule || !l.examined)) parts.push(sentence(l.ruleSentence));
+  if (l.examined) {
+    var plainThing = /^(the|a|an|all|every|each|this|that|these|those|its|both|\d)/i.test(l.examined);
+    parts.push(sentence((plainThing ? 'Looked at ' : 'What it looked at: ') + l.examined));
+  }
+  return parts.join(' ');
+}
+
+var KNOWN = ['message', 'level', 'source', 'scaffold', 'kind', 'outcome', 'rule', 'rule_id', 'chat_id', 'chat_title', 'chat_status'];
+
+// One log line, in either shape (the viewer's first one, or the what's-running one), becomes the same thing inside.
+function normalise(o, prevTime, raw) {
+  var tm = Date.parse(o.time);
+  var chat = (o.chat && typeof o.chat === 'object') ? o.chat : null;
+  var rule = (o.rule && typeof o.rule === 'object') ? o.rule : null;
+  var kind = str(o.kind).trim().toLowerCase();
+  if (kind === 'checked-nothing-to-do') kind = 'nothing to do';
+  var status = str(o.chat_status).trim().toLowerCase();
+  if (!STATUS.hasOwnProperty(status)) status = '';
+  var name = str(o.source).trim() || str(o.scaffold).trim() || (status ? 'chat' : '');
+  var tookMs = num(o.duration_ms), usualMs = num(o.usual_ms);
+  var linkText = str(o.link).trim();
+  var l = {
+    time: isNaN(tm) ? prevTime : tm,
+    chatId: chat ? str(chat.id || chat.title) : str(o.chat_id || o.chat_title),
+    chatTitle: chat ? str(chat.title || chat.id) : str(o.chat_title || o.chat_id),
+    source: name || '(no source given)', kind: kind, stage: str(o.stage).trim(), outcome: str(o.outcome).trim().toLowerCase(),
+    ruleId: rule ? str(rule.id) : str(o.rule_id),
+    ruleSentence: rule ? str(rule.sentence) : (typeof o.rule === 'string' ? o.rule : ''),
+    examined: str(o.examined).trim(),
+    took: first(num(o.took_seconds), tookMs === null ? null : tookMs / 1000),
+    usual: first(num(o.usual_seconds), usualMs === null ? null : usualMs / 1000),
+    usualFrom: str(o.usual_source).trim(),
+    watch: name.toLowerCase() === 'watcher',   // a reading of how long something has waited, not a job that ran
+    chatStatus: status, linkText: linkText, href: safeHref(linkText), raw: raw
+  };
+  if (str(o.level).trim()) l.level = normLevel(o.level);
+  else if (l.outcome === 'blocked') l.level = 'blocker';
+  else if (l.outcome === 'slow' || l.outcome === 'skipped') l.level = 'warning';
+  else l.level = status ? STATUS[status].level : 'info';
+  l.message = str(o.message).trim() ? str(o.message) : (buildMessage(l, name) || '(no message given)');
+  return l;
+}
+
 function parseText(text) {
   var out = [], prevTime = null;
   String(text).split(/\r?\n/).forEach(function (raw) {
     if (!raw.trim()) return;
     var o = null;
     try { o = JSON.parse(raw); } catch (e) { o = null; }
-    var ok = o && typeof o === 'object' && !Array.isArray(o) && (o.message !== undefined || o.level !== undefined || o.source !== undefined);
+    var ok = o && typeof o === 'object' && !Array.isArray(o) && KNOWN.some(function (k) { return o[k] !== undefined; });
     var line;
     if (!ok) {
       line = { bad: true, level: 'warning', time: prevTime, chatId: '', chatTitle: '', source: 'Log viewer', message: 'Unreadable log line', raw: raw };
     } else {
-      var tm = Date.parse(o.time);
-      var chat = (o.chat && typeof o.chat === 'object') ? o.chat : null;
-      var rule = (o.rule && typeof o.rule === 'object') ? o.rule : null;
-      line = {
-        level: normLevel(o.level), time: isNaN(tm) ? prevTime : tm,
-        chatId: chat ? str(chat.id || chat.title) : '', chatTitle: chat ? str(chat.title || chat.id) : '',
-        source: str(o.source) || '(no source given)', kind: str(o.kind), stage: str(o.stage), outcome: str(o.outcome),
-        ruleId: rule ? str(rule.id) : '', ruleSentence: rule ? str(rule.sentence) : (typeof o.rule === 'string' ? o.rule : ''),
-        examined: str(o.examined),
-        took: typeof o.took_seconds === 'number' ? o.took_seconds : null,
-        usual: typeof o.usual_seconds === 'number' ? o.usual_seconds : null,
-        message: str(o.message) || '(no message given)', raw: raw
-      };
+      line = normalise(o, prevTime, raw);
     }
     if (line.time !== null) prevTime = line.time;
     line.hay = [LEVEL_WORD[line.level], line.source, line.chatTitle, line.message, line.ruleSentence, line.examined,
-      line.stage, line.outcome, line.kind, line.bad ? line.raw : ''].join(' \n ').toLowerCase();
+      line.stage, line.outcome, line.kind, line.chatStatus ? STATUS[line.chatStatus].word : '', line.linkText, line.bad ? line.raw : ''].join(' \n ').toLowerCase();
     out.push(line);
   });
   return out;
@@ -326,12 +414,13 @@ function clock(ms) {
 }
 function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
 function duration(s) {
+  if (s < 1) return 'less than a second';
   if (s < 90) return plural(Math.round(s), 'second');
   if (s < 5400) return plural(Math.round(s / 60), 'minute');
   return plural(Math.round(s / 360) / 10, 'hour');
 }
 function isSlow(l) {
-  return l.took !== null && l.usual !== null && l.usual > 0 && (l.outcome === 'slow' || l.took >= l.usual * 2);
+  return !l.watch && l.took !== null && l.usual !== null && l.usual > 0 && (l.outcome === 'slow' || l.took >= l.usual * 2);
 }
 var KIND_WORDS = {
   'started': 'It started.', 'finished': 'It finished.', 'nothing to do': 'It ran and found nothing to do.',
@@ -340,6 +429,7 @@ var KIND_WORDS = {
 var OUTCOME_WORDS = {
   'ok': 'Fine.', 'slow': 'Passed, but slower than usual.', 'blocked': 'Held. Something needs sorting out.', 'skipped': 'Skipped.'
 };
+var WATCH_WORDS = { 'ok': 'Back to normal.', 'slow': 'Late.', 'blocked': 'Blocking. It has waited too long.' };
 
 /* ---------- one row ---------- */
 
@@ -372,10 +462,24 @@ function buildMore(l) {
   else if (automation) add('Rule', 'The log did not say which rule caused this.');
   if (l.examined) add('What it looked at', l.examined);
   else if (automation && l.kind !== 'started') add('What it looked at', 'The log did not say.');
-  if (l.kind) add('What this line is', KIND_WORDS[l.kind] || l.kind);
-  if (l.outcome) add('Result', OUTCOME_WORDS[l.outcome] || l.outcome);
+  if (l.watch) {
+    add('What this line is', 'A watch: a reading of how long something has been waiting.');
+    if (l.outcome) add('Result', WATCH_WORDS[l.outcome] || l.outcome);
+  } else {
+    if (l.kind) add('What this line is', KIND_WORDS[l.kind] || l.kind);
+    if (l.outcome) add('Result', OUTCOME_WORDS[l.outcome] || l.outcome);
+  }
   if (l.stage) add('Stage of the work', l.stage);
-  if (l.took !== null) add('How long', 'took ' + duration(l.took) + (l.usual !== null ? ' (usually ' + duration(l.usual) + ')' : ''));
+  if (l.took !== null && l.watch) add('How long', 'has been waiting ' + duration(l.took) + (l.usual !== null ? ' (it counts as late after ' + duration(l.usual) + ')' : ''));
+  else if (l.took !== null) add('How long', 'took ' + duration(l.took) + (l.usual !== null ? ' (usually ' + duration(l.usual) + (l.usualFrom ? ', going by ' + l.usualFrom : '') + ')' : ''));
+  if (l.chatStatus) add('The chat says', 'it ' + STATUS[l.chatStatus].says);
+  if (l.linkText) {
+    dl.appendChild(el('dt', '', 'Link'));
+    var ld = el('dd');
+    if (l.href) ld.appendChild(linkTo(l, l.linkText, ''));
+    else ld.textContent = l.linkText + ' (not clickable: only web addresses and full file paths can be opened from here)';
+    dl.appendChild(ld);
+  }
   add('From', automation ? l.source : 'the chat itself');
   add('About', l.chatTitle ? 'the chat "' + l.chatTitle + '"' : 'no single chat');
   add('When', l.time === null ? 'The log did not give a time.' : new Date(l.time).toLocaleString());
@@ -383,8 +487,17 @@ function buildMore(l) {
   return more;
 }
 
+function linkTo(l, text, cls) {
+  var a = el('a', cls, text);
+  a.href = l.href;            // already checked: a web address or a file path, nothing else
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  a.title = 'Opens in a new tab: ' + l.linkText;
+  return a;
+}
+
 function buildRow(l, i, isNew) {
-  var row = el('div', 'row ' + l.level + (isNew ? ' new' : ''));
+  var row = el('div', 'row ' + l.level + (isNew ? ' new' : '') + (l.href ? ' haslink' : ''));
   row.setAttribute('data-i', i);
   var b = el('button', 'line');
   b.type = 'button';
@@ -397,6 +510,7 @@ function buildRow(l, i, isNew) {
   if (!l.bad && isSlow(l)) msg.appendChild(el('span', 'slow', ' (usually ' + duration(l.usual) + ', took ' + duration(l.took) + ')'));
   b.appendChild(msg);
   row.appendChild(b);
+  if (l.href) row.appendChild(linkTo(l, 'open', 'golink'));
   if (expanded[i]) openRow(row, l);
   return row;
 }
@@ -413,7 +527,8 @@ logEl.addEventListener('click', function (ev) {
     delete expanded[i];
     row.classList.remove('open');
     b.setAttribute('aria-expanded', 'false');
-    if (row.lastChild !== b) row.removeChild(row.lastChild);
+    var more = row.querySelector('.more');
+    if (more) row.removeChild(more);
   } else {
     expanded[i] = true;
     openRow(row, lines[i]);
@@ -505,10 +620,14 @@ window.addEventListener('resize', function () { if (follow) toBottom(); });
 
 /* ---------- chat strip ---------- */
 
-function chatStatus(l, newest) {
+// "said" is the chat's newest line that states its own status, if it ever did. That beats guessing,
+// unless something has blocked the chat since it spoke.
+function chatStatus(l, newest, said) {
   var age = (l.time !== null && newest !== null) ? Math.max(0, Math.round((newest - l.time) / 60000)) : 0;
   var word, level = l.level;
-  if (l.level === 'blocker' || l.outcome === 'blocked') { word = 'blocked'; level = 'blocker'; }
+  var blockedNow = l.level === 'blocker' || l.outcome === 'blocked';
+  if (said && !(blockedNow && l !== said)) { word = STATUS[said.chatStatus].word; level = STATUS[said.chatStatus].level; }
+  else if (blockedNow) { word = 'blocked'; level = 'blocker'; }
   else if (/quiet/i.test(l.source) && l.kind === 'tripwire') word = 'quiet';
   else if (l.kind === 'status' && l.level === 'warning') word = 'has a question';
   else if (l.stage === 'landed') word = 'landed';
@@ -519,19 +638,20 @@ function chatStatus(l, newest) {
 }
 
 function updateStrip() {
-  var order = [], last = {}, newest = null;
+  var order = [], last = {}, said = {}, newest = null;
   lines.forEach(function (l) {
     if (l.time !== null && (newest === null || l.time > newest)) newest = l.time;
     if (!l.chatId || l.bad) return;
     if (!last[l.chatId]) order.push(l.chatId);
     last[l.chatId] = l;
+    if (l.chatStatus) said[l.chatId] = l;
   });
   if (!stripEl.firstChild) stripEl.appendChild(el('span', 'label', 'Chats:'));
   Object.keys(chips).forEach(function (id) {
     if (!last[id]) { stripEl.removeChild(chips[id]); delete chips[id]; }
   });
   order.forEach(function (id) {
-    var l = last[id], s = chatStatus(l, newest), c = chips[id];
+    var l = last[id], s = chatStatus(l, newest, said[id]), c = chips[id];
     if (!c) {
       c = chips[id] = el('button', 'chip');
       c.type = 'button';
