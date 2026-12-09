@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Log viewer</title>
+<meta name="claude:search" content="A text log viewer for AI chats and the automations that act on them. Each line is a blocker, a warning or plain information, and can be filtered by level, chat, automation or a search word. It is shown here with made-up sample data that replays as if it were live.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root {
+  --bg: #0d0f13; --panel: #151920; --panel2: #1c212a; --edge: #2b323e;
+  --text: #dfe3e8; --dim: #8b95a1; --info: #aab3be; --warn: #f2c94c; --block: #ff7b72;
+  --accent: #7cc4ff;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 13px/1.45 ui-monospace, "Cascadia Mono", Consolas, Menlo, "DejaVu Sans Mono", monospace;
+  display: flex; flex-direction: column; overflow: hidden;
+}
+button, select, input { font: inherit; color: inherit; }
+button, select, input[type=search], .filebtn {
+  background: var(--panel2); border: 1px solid var(--edge); border-radius: 4px; padding: 3px 8px; min-height: 26px;
+}
+button, .filebtn, select { cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+button:hover, .filebtn:hover, select:hover { border-color: #56617a; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.filebtn:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+header, #strip, #filters { background: var(--panel); border-bottom: 1px solid var(--edge); padding: 6px 10px; flex: none; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+h1 { font-size: 14px; margin: 0 4px 0 0; }
+#mode { border: 1px dashed var(--warn); color: var(--warn); border-radius: 4px; padding: 2px 8px; }
+#mode.real { border: 1px solid var(--edge); color: var(--text); }
+.grow { flex: 1 1 0; min-width: 0; }
+#stamp { color: var(--dim); }
+#stamp.stale { color: var(--warn); }
+.filebtn { display: inline-flex; align-items: center; }
+.filebtn input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+
+#strip { display: flex; flex-wrap: wrap; gap: 5px 6px; align-items: center; }
+#strip .label { color: var(--dim); }
+.chip { border-left-width: 4px; text-align: left; }
+.chip .st { color: var(--info); }
+.chip.info { border-left-color: #6b7582; }
+.chip.warning { border-left-color: var(--warn); } .chip.warning .st { color: var(--warn); }
+.chip.blocker { border-left-color: var(--block); } .chip.blocker .st { color: var(--block); }
+.chip .age { color: var(--dim); white-space: nowrap; }
+[aria-pressed=true] { background: #26354a; border-color: var(--accent); }
+
+#filters summary { cursor: pointer; color: var(--dim); }
+#filters[open] summary { margin-bottom: 6px; }
+#filters summary #count { color: var(--text); }
+.lvbtn[aria-pressed=false] { opacity: .55; text-decoration: line-through; }
+.lvbtn.blocker { color: var(--block); } .lvbtn.warning { color: var(--warn); } .lvbtn.info { color: var(--info); }
+select { max-width: 100%; }
+#q { flex: 1 1 14ch; min-width: 10ch; cursor: text; }
+
+#logwrap { flex: 1 1 auto; min-height: 0; position: relative; display: flex; }
+#log { flex: 1; overflow-y: auto; padding: 4px 0 28px; scroll-behavior: auto; }
+.row { border-left: 3px solid transparent; }
+.row.warning { border-left-color: var(--warn); }
+.row.blocker { border-left-color: var(--block); background: rgba(255, 123, 114, .07); }
+.line {
+  display: grid; grid-template-columns: 8ch 8ch 25ch 17ch 1fr; gap: 0 1.5ch;
+  width: 100%; text-align: left; background: none; border: 0; border-radius: 0; padding: 2px 10px 2px 8px; min-height: 0;
+}
+.line:hover, .row.open .line { background: rgba(255, 255, 255, .05); }
+.t { color: var(--dim); }
+.src, .chat { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat { color: var(--text); } .chat.none { color: #5d6672; }
+.msg { overflow-wrap: anywhere; }
+.info .lv, .info .msg, .info .src { color: var(--info); }
+.warning .lv, .warning .msg, .warning .src { color: var(--warn); }
+.blocker .lv, .blocker .msg, .blocker .src { color: var(--block); }
+.lv { font-weight: bold; }
+.slow { font-weight: bold; }
+.more { margin: 2px 10px 8px 8px; padding: 8px 10px; background: var(--panel); border: 1px solid var(--edge); border-radius: 4px; }
+.more dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 3px 2ch; }
+.more dt { color: var(--dim); } .more dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.more .id { color: var(--dim); }
+.more pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font: inherit; }
+.divider {
+  display: flex; align-items: center; gap: 1ch; color: var(--accent); padding: 5px 10px; font-weight: bold;
+}
+.divider button { font-weight: normal; color: var(--text); flex: none; }
+.divider .dtext { min-width: 0; }
+.divider::before, .divider::after { content: ""; flex: 1; border-top: 1px solid var(--accent); opacity: .6; }
+.divider::before { flex: 0 0 2ch; }
+.note { color: var(--dim); padding: 6px 10px; }
+#jump {
+  position: absolute; right: 16px; bottom: 10px; background: #26354a; border-color: var(--accent);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .6);
+}
+#drop {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: rgba(13, 15, 19, .88); border: 2px dashed var(--accent); font-size: 15px; pointer-events: none;
+}
+[hidden] { display: none !important; }
+
+@keyframes fadein { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+@keyframes flash { 0%, 40% { background: rgba(255, 123, 114, .45); } 100% { background: rgba(255, 123, 114, .07); } }
+.row.new { animation: fadein .3s ease-out; }
+.row.new.blocker { animation: fadein .3s ease-out, flash 1.6s ease-out; }
+@media (prefers-reduced-motion: reduce) { .row.new, .row.new.blocker { animation: none; } }
+
+@media (max-width: 820px) {
+  header, #strip, #filters { padding: 5px 8px; }
+  .line { display: flex; flex-wrap: wrap; gap: 0 1.2ch; padding: 4px 8px 4px 6px; }
+  .chat.none { display: none; }
+  .src, .chat { max-width: 100%; }
+  .chat:not(.none)::before { content: "· "; color: var(--dim); }
+  .msg { flex: 0 0 100%; }
+  .more dl { grid-template-columns: 1fr; gap: 0; } .more dd { margin-bottom: 5px; }
+  #jump { right: 10px; }
+  #strip { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  #strip .label { display: none; }
+  .chip { padding: 2px 6px; min-width: 0; line-height: 1.3; }
+  .chip .nm { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .divider::before { display: none; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1>Log viewer</h1>
+    <span id="mode">Sample data, made up</span>
+    <button id="pause" type="button">Pause</button>
+    <button id="restart" type="button">Restart replay</button>
+    <label class="filebtn" title="Open a .jsonl log file from this computer. You can also drop a file anywhere on this window.">Open a log file<input id="file" type="file" accept=".jsonl,.json,.log,.txt"></label>
+    <span class="grow"></span>
+    <span id="stamp" role="status" aria-live="off"></span>
+  </div>
+</header>
+<nav id="strip" aria-label="Chats and their latest status"></nav>
+<details id="filters" open>
+  <summary>Filters · <span id="count" role="status"></span></summary>
+  <div class="bar">
+    <span role="group" aria-label="Levels to show" class="bar">
+      <button type="button" class="lvbtn blocker" data-level="blocker" aria-pressed="true">BLOCKER</button>
+      <button type="button" class="lvbtn warning" data-level="warning" aria-pressed="true">WARNING</button>
+      <button type="button" class="lvbtn info" data-level="info" aria-pressed="true">INFO</button>
+    </span>
+    <label><span class="sr">Chat</span><select id="fchat"></select></label>
+    <label><span class="sr">Automation or source</span><select id="fsource"></select></label>
+    <input id="q" type="search" placeholder="Search the log" aria-label="Search the log" autocomplete="off" spellcheck="false">
+    <button id="clear" type="button">Clear filters</button>
+  </div>
+</details>
+<div id="logwrap">
+  <div id="log" role="log" aria-label="Log lines, newest at the bottom" tabindex="-1"></div>
+  <button id="jump" type="button" hidden>Jump to newest</button>
+  <div id="drop" hidden>Drop the log file to open it</div>
+</div>
+
+<script type="text/plain" id="sample-log">
+{"level":"info","time":"2026-12-08T18:00:00Z","chat":{"id":"c1","title":"Fix fishing"},"source":"chat","kind":"status","stage":"working","message":"Working: stopping the fishing line passing through the pier."}
+{"level":"info","time":"2026-12-08T18:00:40Z","chat":{"id":"c2","title":"Rooms mock-up"},"source":"chat","kind":"status","stage":"working","message":"Working: laying out the kitchen and hallway mock-up."}
+{"level":"info","time":"2026-12-08T18:01:30Z","chat":{"id":"c3","title":"Overview wording"},"source":"chat","kind":"status","stage":"working","message":"Working: tightening the wording on the overview page."}
+{"level":"info","time":"2026-12-08T18:02:10Z","chat":{"id":"c4","title":"Chair model"},"source":"chat","kind":"status","stage":"working","message":"Working: modelling the rocking chair for the porch."}
+{"level":"info","time":"2026-12-08T18:03:00Z","chat":{"id":"c6","title":"Research: drama"},"source":"chat","kind":"status","stage":"working","message":"Working: reading about how drama is paced in cosy games."}
+{"level":"info","time":"2026-12-08T18:05:00Z","chat":null,"source":"Backup","kind":"started","rule":{"id":"backup-10","sentence":"While any chat is working, back up every working chat every 10 minutes."},"message":"Backing up the chats that are working."}
+{"level":"info","time":"2026-12-08T18:05:14Z","chat":null,"source":"Backup","kind":"finished","stage":"backed up","outcome":"ok","rule":{"id":"backup-10","sentence":"While any chat is working, back up every working chat every 10 minutes."},"examined":"saved 5 chats, 12 changed files","took_seconds":14,"usual_seconds":15,"message":"Backed up 5 working chats."}
+{"level":"info","time":"2026-12-08T18:06:20Z","chat":{"id":"c5","title":"Wiki tidy-up"},"source":"chat","kind":"status","stage":"working","message":"Working: tidying the wiki's page names and dead links."}
+{"level":"info","time":"2026-12-08T18:12:00Z","chat":{"id":"c3","title":"Overview wording"},"source":"chat","kind":"status","stage":"landing check","message":"Finished the wording pass. Asking to land."}
+{"level":"info","time":"2026-12-08T18:12:05Z","chat":{"id":"c3","title":"Overview wording"},"source":"Clash check","kind":"started","stage":"landing check","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"message":"Clash check started."}
+{"level":"info","time":"2026-12-08T18:12:09Z","chat":{"id":"c3","title":"Overview wording"},"source":"Clash check","kind":"finished","stage":"landing check","outcome":"ok","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"examined":"compared 3 files, 0 clashes","took_seconds":4,"usual_seconds":5,"message":"No other chat changed the same pages."}
+{"level":"info","time":"2026-12-08T18:12:10Z","chat":{"id":"c3","title":"Overview wording"},"source":"Key check","kind":"started","stage":"landing check","rule":{"id":"land-key","sentence":"Work cannot land if it contains a password or secret key."},"message":"Key check started."}
+{"level":"info","time":"2026-12-08T18:12:13Z","chat":{"id":"c3","title":"Overview wording"},"source":"Key check","kind":"finished","stage":"landing check","outcome":"ok","rule":{"id":"land-key","sentence":"Work cannot land if it contains a password or secret key."},"examined":"scanned 3 files, 0 keys found","took_seconds":3,"usual_seconds":4,"message":"No passwords or secret keys found."}
+{"level":"info","time":"2026-12-08T18:12:14Z","chat":{"id":"c3","title":"Overview wording"},"source":"Build","kind":"started","stage":"landing check","rule":{"id":"land-build","sentence":"Work cannot land unless the game still builds."},"message":"Build started."}
+{"level":"info","time":"2026-12-08T18:12:55Z","chat":{"id":"c3","title":"Overview wording"},"source":"Build","kind":"finished","stage":"landing check","outcome":"ok","rule":{"id":"land-build","sentence":"Work cannot land unless the game still builds."},"examined":"built the game, 0 errors","took_seconds":41,"usual_seconds":40,"message":"The game still builds."}
+{"level":"info","time":"2026-12-08T18:12:58Z","chat":{"id":"c3","title":"Overview wording"},"source":"chat","kind":"status","stage":"landed","outcome":"ok","message":"Landed: the new overview wording is in the main game."}
+{"level":"info","time":"2026-12-08T18:13:20Z","chat":{"id":"c3","title":"Overview wording"},"source":"Patch notes","kind":"finished","stage":"landed","outcome":"ok","rule":{"id":"patch-notes","sentence":"Every landing gets a patch note in plain words."},"examined":"read 3 changed files, wrote 1 note","took_seconds":9,"usual_seconds":10,"message":"Wrote the patch note: \"The overview reads more plainly.\""}
+{"level":"info","time":"2026-12-08T18:15:00Z","chat":null,"source":"Backup","kind":"started","rule":{"id":"backup-10","sentence":"While any chat is working, back up every working chat every 10 minutes."},"message":"Backing up the chats that are working."}
+{"level":"info","time":"2026-12-08T18:15:13Z","chat":null,"source":"Backup","kind":"finished","stage":"backed up","outcome":"ok","rule":{"id":"backup-10","sentence":"While any chat is working, back up every working chat every 10 minutes."},"examined":"saved 6 chats, 9 changed files","took_seconds":13,"usual_seconds":15,"message":"Backed up 6 working chats."}
+{"level":"info","time":"2026-12-08T18:16:00Z","chat":{"id":"c3","title":"Overview wording"},"source":"Tripwire: GitHub updated","kind":"tripwire","stage":"landed","outcome":"ok","rule":{"id":"trip-github","sentence":"Landed work must show up on GitHub within 10 minutes."},"examined":"looked for 1 landing on GitHub, found 1","message":"Landed work reached GitHub 3 minutes after landing."}
+{"level":"warning","time":"2026-12-08T18:22:00Z","chat":{"id":"c2","title":"Rooms mock-up"},"source":"chat","kind":"status","stage":"working","message":"I have a question for you: should the kitchen door open inward or outward?"}
+{"level":"info","time":"2026-12-08T18:25:00Z","chat":null,"source":"Backup","kind":"started","rule":{"id":"backup-10","sentence":"While any chat is working, back up every working chat every 10 minutes."},"message":"Backing up the chats that are working."}
+{"level":"info","time":"2026-12-08T18:25:16Z","chat":null,"source":"Backup","kind":"finished","stage":"backed up","outcome":"ok","rule":{"id":"backup-10","sentence":"While any chat is working, back up every working chat every 10 minutes."},"examined":"saved 6 chats, 17 changed files","took_seconds":16,"usual_seconds":15,"message":"Backed up 6 working chats."}
+{"level":"info","time":"2026-12-08T18:28:00Z","chat":{"id":"c1","title":"Fix fishing"},"source":"chat","kind":"status","stage":"working","message":"Working: the line now stops at the pier. Checking it against boats."}
+{"level":"info","time":"2026-12-08T18:30:00Z","chat":null,"source":"Heartbeat","kind":"finished","outcome":"ok","rule":{"id":"heartbeat-30","sentence":"Every 30 minutes, count the chats and say what each one is doing."},"examined":"counted 6 chats","message":"6 chats open: 4 working, 1 has a question, 1 landed."}
+{"level":"info","time":"2026-12-08T18:33:00Z","chat":{"id":"c2","title":"Rooms mock-up"},"source":"chat","kind":"status","stage":"working","message":"Thanks. Carrying on with the door opening inward."}
+{"level":"info","time":"2026-12-08T18:40:00Z","chat":{"id":"c4","title":"Chair model"},"source":"chat","kind":"status","stage":"landing check","message":"The chair is modelled. Asking to land."}
+{"level":"info","time":"2026-12-08T18:40:05Z","chat":{"id":"c4","title":"Chair model"},"source":"Clash check","kind":"started","stage":"landing check","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"message":"Clash check started."}
+{"level":"info","time":"2026-12-08T18:40:08Z","chat":{"id":"c4","title":"Chair model"},"source":"Clash check","kind":"finished","stage":"landing check","outcome":"ok","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"examined":"compared 2 files, 0 clashes","took_seconds":3,"usual_seconds":5,"message":"No other chat changed the same pages."}
+{"level":"info","time":"2026-12-08T18:40:09Z","chat":{"id":"c4","title":"Chair model"},"source":"Key check","kind":"started","stage":"landing check","rule":{"id":"land-key","sentence":"Work cannot land if it contains a password or secret key."},"message":"Key check started."}
+{"level":"blocker","time":"2026-12-08T18:40:13Z","chat":{"id":"c4","title":"Chair model"},"source":"Key check","kind":"finished","stage":"landing check","outcome":"blocked","rule":{"id":"land-key","sentence":"Work cannot land if it contains a password or secret key."},"examined":"scanned 2 files, 1 key found","took_seconds":4,"usual_seconds":4,"message":"Held the landing: something that looks like a secret key is in the chair's export settings."}
+{"level":"blocker","time":"2026-12-08T18:41:00Z","chat":{"id":"c4","title":"Chair model"},"source":"chat","kind":"status","stage":"landing check","outcome":"blocked","message":"I'm blocked: the key check held my landing. Taking the key out of the export settings."}
+{"level":"info","time":"2026-12-08T18:45:00Z","chat":null,"source":"Patch notes","kind":"nothing to do","outcome":"skipped","rule":{"id":"patch-notes","sentence":"Every landing gets a patch note in plain words."},"examined":"looked for landings since the last note, found 0","message":"No new landings since the last note, so nothing to write."}
+{"level":"info","time":"2026-12-08T18:47:00Z","chat":{"id":"c4","title":"Chair model"},"source":"chat","kind":"status","stage":"landing check","message":"Key removed. Asking to land again."}
+{"level":"info","time":"2026-12-08T18:47:05Z","chat":{"id":"c4","title":"Chair model"},"source":"Clash check","kind":"started","stage":"landing check","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"message":"Clash check started."}
+{"level":"info","time":"2026-12-08T18:47:09Z","chat":{"id":"c4","title":"Chair model"},"source":"Clash check","kind":"finished","stage":"landing check","outcome":"ok","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"examined":"compared 2 files, 0 clashes","took_seconds":4,"usual_seconds":5,"message":"No other chat changed the same pages."}
+{"level":"info","time":"2026-12-08T18:47:10Z","chat":{"id":"c4","title":"Chair model"},"source":"Key check","kind":"started","stage":"landing check","rule":{"id":"land-key","sentence":"Work cannot land if it contains a password or secret key."},"message":"Key check started."}
+{"level":"info","time":"2026-12-08T18:47:13Z","chat":{"id":"c4","title":"Chair model"},"source":"Key check","kind":"finished","stage":"landing check","outcome":"ok","rule":{"id":"land-key","sentence":"Work cannot land if it contains a password or secret key."},"examined":"scanned 2 files, 0 keys found","took_seconds":3,"usual_seconds":4,"message":"No passwords or secret keys found."}
+{"level":"info","time":"2026-12-08T18:47:14Z","chat":{"id":"c4","title":"Chair model"},"source":"Build","kind":"started","stage":"landing check","rule":{"id":"land-build","sentence":"Work cannot land unless the game still builds."},"message":"Build started."}
+{"level":"warning","time":"2026-12-08T18:50:00Z","chat":{"id":"c6","title":"Research: drama"},"source":"Tripwire: quiet chat","kind":"tripwire","stage":"working","rule":{"id":"trip-quiet","sentence":"If a working chat says nothing for 45 minutes, raise a warning."},"examined":"looked at the last line from each of 4 working chats","message":"Research: drama is marked as working but has said nothing for 47 minutes."}
+{"level":"info","time":"2026-12-08T18:51:30Z","chat":{"id":"c6","title":"Research: drama"},"source":"chat","kind":"status","stage":"working","message":"Still here. Reading long papers; nothing to show yet."}
+{"level":"warning","time":"2026-12-08T18:53:14Z","chat":{"id":"c4","title":"Chair model"},"source":"Build","kind":"finished","stage":"landing check","outcome":"slow","rule":{"id":"land-build","sentence":"Work cannot land unless the game still builds."},"examined":"built the game, 0 errors","took_seconds":360,"usual_seconds":40,"message":"The game still builds, but the build was slow."}
+{"level":"info","time":"2026-12-08T18:53:20Z","chat":{"id":"c4","title":"Chair model"},"source":"chat","kind":"status","stage":"landed","outcome":"ok","message":"Landed: the rocking chair is in the main game."}
+{"level":"info","time":"2026-12-08T18:53:45Z","chat":{"id":"c4","title":"Chair model"},"source":"Patch notes","kind":"finished","stage":"landed","outcome":"ok","rule":{"id":"patch-notes","sentence":"Every landing gets a patch note in plain words."},"examined":"read 2 changed files, wrote 1 note","took_seconds":9,"usual_seconds":10,"message":"Wrote the patch note: \"A rocking chair for the porch.\""}
+{"level":"info","time":"2026-12-08T18:56:00Z","chat":{"id":"c5","title":"Wiki tidy-up"},"source":"chat","kind":"status","stage":"landing check","message":"Wiki page names are tidy. Asking to land."}
+{"level":"info","time":"2026-12-08T18:56:05Z","chat":{"id":"c5","title":"Wiki tidy-up"},"source":"Clash check","kind":"started","stage":"landing check","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"message":"Clash check started."}
+{"level":"info","time":"2026-12-08T18:56:11Z","chat":{"id":"c5","title":"Wiki tidy-up"},"source":"Clash check","kind":"finished","stage":"landing check","outcome":"ok","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"examined":"compared 14 files, 0 clashes","took_seconds":6,"usual_seconds":5,"message":"No other chat changed the same pages."}
+{"level":"info","time":"2026-12-08T18:56:12Z","chat":{"id":"c5","title":"Wiki tidy-up"},"source":"Build","kind":"started","stage":"landing check","rule":{"id":"land-build","sentence":"Work cannot land unless the game still builds."},"message":"Build started."}
+{"level":"info","time":"2026-12-08T18:56:50Z","chat":{"id":"c5","title":"Wiki tidy-up"},"source":"Build","kind":"finished","stage":"landing check","outcome":"ok","rule":{"id":"land-build","sentence":"Work cannot land unless the game still builds."},"examined":"built the game, 0 errors","took_seconds":38,"usual_seconds":40,"message":"The game still builds."}
+{"level":"info","time":"2026-12-08T18:56:54Z","chat":{"id":"c5","title":"Wiki tidy-up"},"source":"chat","kind":"status","stage":"landed","outcome":"ok","message":"Landed: the wiki page names and links are tidy."}
+{"level":"info","time":"2026-12-08T18:57:20Z","chat":{"id":"c5","title":"Wiki tidy-up"},"source":"Patch notes","kind":"finished","stage":"landed","outcome":"ok","rule":{"id":"patch-notes","sentence":"Every landing gets a patch note in plain words."},"examined":"read 14 changed files, wrote 1 note","took_seconds":9,"usual_seconds":10,"message":"Wrote the patch note: \"Wiki pages have clearer names and no dead links.\""}
+{"level":"info","time":"2026-12-08T18:58:00Z","chat":{"id":"c1","title":"Fix fishing"},"source":"chat","kind":"status","stage":"working","message":"Working: boats are fine. Tidying up before I ask to land."}
+{"level":"info","time":"2026-12-08T18:59:00Z","chat":null,"source":"Tripwire: GitHub updated","kind":"tripwire","outcome":"ok","rule":{"id":"trip-github","sentence":"Landed work must show up on GitHub within 10 minutes."},"examined":"looked for 2 landings on GitHub, found 2","message":"Both landings since the last look are on GitHub."}
+{"level":"info","time":"2026-12-08T19:00:00Z","chat":null,"source":"Heartbeat","kind":"finished","outcome":"ok","rule":{"id":"heartbeat-30","sentence":"Every 30 minutes, count the chats and say what each one is doing."},"examined":"counted 6 chats","message":"6 chats open: 3 working, 3 landed."}
+{"level":"info","time":"2026-12-08T19:02:00Z","chat":{"id":"c2","title":"Rooms mock-up"},"source":"chat","kind":"status","stage":"working","message":"Working: the hallway is done. Starting on the kitchen."}
+{"level":"info","time":"2026-12-08T19:03:10Z","chat":{"id":"c2","title":"Rooms mock-up"},"source":"chat","kind":"status","stage":"working","mess
+{"level":"warning","time":"2026-12-08T19:05:00Z","chat":null,"source":"Tripwire: backups","kind":"tripwire","rule":{"id":"trip-backups","sentence":"If chats are working and there has been no backup for 30 minutes, raise a warning."},"examined":"looked for the newest backup, found one 40 minutes old","message":"3 chats working, no backup for 40 minutes."}
+{"level":"info","time":"2026-12-08T19:18:00Z","chat":{"id":"c3","title":"Overview wording"},"source":"chat","kind":"status","stage":"working","message":"Working: a second pass, this time on the opening paragraph."}
+{"level":"info","time":"2026-12-08T19:20:00Z","chat":{"id":"c1","title":"Fix fishing"},"source":"chat","kind":"status","stage":"landing check","message":"The fishing line is fixed. Asking to land."}
+{"level":"info","time":"2026-12-08T19:20:05Z","chat":{"id":"c1","title":"Fix fishing"},"source":"Clash check","kind":"started","stage":"landing check","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"message":"Clash check started."}
+{"level":"info","time":"2026-12-08T19:20:10Z","chat":{"id":"c1","title":"Fix fishing"},"source":"Clash check","kind":"finished","stage":"landing check","outcome":"ok","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"examined":"compared 5 files, 0 clashes","took_seconds":5,"usual_seconds":5,"message":"No other chat changed the same pages."}
+{"level":"info","time":"2026-12-08T19:20:11Z","chat":{"id":"c1","title":"Fix fishing"},"source":"Key check","kind":"started","stage":"landing check","rule":{"id":"land-key","sentence":"Work cannot land if it contains a password or secret key."},"message":"Key check started."}
+{"level":"info","time":"2026-12-08T19:20:15Z","chat":{"id":"c1","title":"Fix fishing"},"source":"Key check","kind":"finished","stage":"landing check","outcome":"ok","rule":{"id":"land-key","sentence":"Work cannot land if it contains a password or secret key."},"examined":"scanned 5 files, 0 keys found","took_seconds":4,"usual_seconds":4,"message":"No passwords or secret keys found."}
+{"level":"info","time":"2026-12-08T19:20:16Z","chat":{"id":"c1","title":"Fix fishing"},"source":"Build","kind":"started","stage":"landing check","rule":{"id":"land-build","sentence":"Work cannot land unless the game still builds."},"message":"Build started."}
+{"level":"info","time":"2026-12-08T19:25:00Z","chat":{"id":"c6","title":"Research: drama"},"source":"chat","kind":"status","stage":"working","message":"Working: writing up three ways to pace drama."}
+{"level":"info","time":"2026-12-08T19:30:00Z","chat":null,"source":"Heartbeat","kind":"finished","outcome":"ok","rule":{"id":"heartbeat-30","sentence":"Every 30 minutes, count the chats and say what each one is doing."},"examined":"counted 6 chats","message":"6 chats open: 3 working, 1 in landing check, 2 landed."}
+{"level":"info","time":"2026-12-08T19:35:00Z","chat":{"id":"c2","title":"Rooms mock-up"},"source":"chat","kind":"status","stage":"working","message":"Working: the kitchen is laid out. Updating the rooms page to match."}
+{"level":"warning","time":"2026-12-08T19:35:30Z","chat":null,"source":"Tripwire: backups","kind":"tripwire","rule":{"id":"trip-backups","sentence":"If chats are working and there has been no backup for 30 minutes, raise a warning."},"examined":"looked for the newest backup, found one 70 minutes old","message":"3 chats working, no backup for 70 minutes."}
+{"level":"info","time":"2026-12-08T19:50:00Z","chat":{"id":"c6","title":"Research: drama"},"source":"chat","kind":"status","stage":"landing check","message":"The write-up is finished. Asking to land."}
+{"level":"info","time":"2026-12-08T19:50:05Z","chat":{"id":"c6","title":"Research: drama"},"source":"Clash check","kind":"started","stage":"landing check","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"message":"Clash check started."}
+{"level":"info","time":"2026-12-08T19:50:06Z","chat":{"id":"c6","title":"Research: drama"},"source":"Clash check","kind":"finished","stage":"landing check","outcome":"ok","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"examined":"compared 0 files, 0 clashes","took_seconds":1,"usual_seconds":5,"message":"No other chat changed the same pages."}
+{"level":"info","time":"2026-12-08T19:50:07Z","chat":{"id":"c6","title":"Research: drama"},"source":"Key check","kind":"started","stage":"landing check","rule":{"id":"land-key","sentence":"Work cannot land if it contains a password or secret key."},"message":"Key check started."}
+{"level":"info","time":"2026-12-08T19:50:11Z","chat":{"id":"c6","title":"Research: drama"},"source":"Key check","kind":"finished","stage":"landing check","outcome":"ok","rule":{"id":"land-key","sentence":"Work cannot land if it contains a password or secret key."},"examined":"scanned 6 files, 0 keys found","took_seconds":4,"usual_seconds":4,"message":"No passwords or secret keys found."}
+{"level":"info","time":"2026-12-08T19:50:12Z","chat":{"id":"c6","title":"Research: drama"},"source":"Build","kind":"started","stage":"landing check","rule":{"id":"land-build","sentence":"Work cannot land unless the game still builds."},"message":"Build started."}
+{"level":"info","time":"2026-12-08T19:50:51Z","chat":{"id":"c6","title":"Research: drama"},"source":"Build","kind":"finished","stage":"landing check","outcome":"ok","rule":{"id":"land-build","sentence":"Work cannot land unless the game still builds."},"examined":"built the game, 0 errors","took_seconds":39,"usual_seconds":40,"message":"The game still builds."}
+{"level":"info","time":"2026-12-08T19:50:55Z","chat":{"id":"c6","title":"Research: drama"},"source":"chat","kind":"status","stage":"landed","outcome":"ok","message":"Landed: the drama research write-up is in the wiki."}
+{"level":"info","time":"2026-12-08T19:51:20Z","chat":{"id":"c6","title":"Research: drama"},"source":"Patch notes","kind":"finished","stage":"landed","outcome":"ok","rule":{"id":"patch-notes","sentence":"Every landing gets a patch note in plain words."},"examined":"read 6 changed files, wrote 1 note","took_seconds":9,"usual_seconds":10,"message":"Wrote the patch note: \"New research page on pacing drama.\""}
+{"level":"info","time":"2026-12-08T19:54:00Z","chat":{"id":"c6","title":"Research: drama"},"source":"Tripwire: GitHub updated","kind":"tripwire","stage":"landed","outcome":"ok","rule":{"id":"trip-github","sentence":"Landed work must show up on GitHub within 10 minutes."},"examined":"looked for 1 landing on GitHub, found 1","message":"Landed work reached GitHub 3 minutes after landing."}
+{"level":"info","time":"2026-12-08T20:00:00Z","chat":null,"source":"Heartbeat","kind":"finished","outcome":"ok","rule":{"id":"heartbeat-30","sentence":"Every 30 minutes, count the chats and say what each one is doing."},"examined":"counted 6 chats","message":"6 chats open: 2 working, 1 in landing check, 3 landed."}
+{"level":"info","time":"2026-12-08T20:05:00Z","chat":{"id":"c2","title":"Rooms mock-up"},"source":"chat","kind":"status","stage":"landing check","message":"The rooms mock-up is finished. Asking to land."}
+{"level":"info","time":"2026-12-08T20:05:05Z","chat":{"id":"c2","title":"Rooms mock-up"},"source":"Clash check","kind":"started","stage":"landing check","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"message":"Clash check started."}
+{"level":"blocker","time":"2026-12-08T20:05:11Z","chat":{"id":"c2","title":"Rooms mock-up"},"source":"Clash check","kind":"finished","stage":"landing check","outcome":"blocked","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"examined":"compared 9 files, 1 clash","took_seconds":6,"usual_seconds":5,"message":"Held the landing: Rooms mock-up and Wiki tidy-up both changed the rooms page."}
+{"level":"blocker","time":"2026-12-08T20:06:00Z","chat":{"id":"c2","title":"Rooms mock-up"},"source":"chat","kind":"status","stage":"landing check","outcome":"blocked","message":"I'm blocked: my landing is held until the clash on the rooms page is sorted out."}
+{"level":"warning","time":"2026-12-08T20:11:00Z","chat":{"id":"c3","title":"Overview wording"},"source":"chat","kind":"status","stage":"working","message":"I have a question for you: should it be \"cosy\" or \"cozy\" across the overview?"}
+</script><!-- end sample -->
+
+<script>
+(function () {
+'use strict';
+function $(id) { return document.getElementById(id); }
+function el(tag, cls, text) {
+  var e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined && text !== null) e.textContent = text;
+  return e;
+}
+
+var LEVEL_WORD = { blocker: 'BLOCKER', warning: 'WARNING', info: 'INFO' };
+var QUIET_MINUTES = 45;
+var MAX_ROWS = 3000;
+
+var lines = [];          // every line read so far
+var queue = [];          // sample lines still to drip in
+var mode = 'sample';     // 'sample' or 'file'
+var fileName = '';
+var paused = false;
+var timer = null;
+var seen = 0;            // lines before this index have been looked at
+var follow = true;
+var lastRead = Date.now();
+var expanded = {};
+var filters = { blocker: true, warning: true, info: true, chat: '', source: '', q: '' };
+var chips = {};
+
+var logEl = $('log'), stripEl = $('strip');
+
+/* ---------- reading lines ---------- */
+
+function normLevel(v) {
+  v = String(v || '').toLowerCase();
+  if (v === 'blocker' || v === 'critical' || v === 'error' || v === 'fatal') return 'blocker';
+  if (v === 'warning' || v === 'warn') return 'warning';
+  return 'info';
+}
+function str(v) { return (v === undefined || v === null) ? '' : String(v); }
+
+function parseText(text) {
+  var out = [], prevTime = null;
+  String(text).split(/\r?\n/).forEach(function (raw) {
+    if (!raw.trim()) return;
+    var o = null;
+    try { o = JSON.parse(raw); } catch (e) { o = null; }
+    var ok = o && typeof o === 'object' && !Array.isArray(o) && (o.message !== undefined || o.level !== undefined || o.source !== undefined);
+    var line;
+    if (!ok) {
+      line = { bad: true, level: 'warning', time: prevTime, chatId: '', chatTitle: '', source: 'Log viewer', message: 'Unreadable log line', raw: raw };
+    } else {
+      var tm = Date.parse(o.time);
+      var chat = (o.chat && typeof o.chat === 'object') ? o.chat : null;
+      var rule = (o.rule && typeof o.rule === 'object') ? o.rule : null;
+      line = {
+        level: normLevel(o.level), time: isNaN(tm) ? prevTime : tm,
+        chatId: chat ? str(chat.id || chat.title) : '', chatTitle: chat ? str(chat.title || chat.id) : '',
+        source: str(o.source) || '(no source given)', kind: str(o.kind), stage: str(o.stage), outcome: str(o.outcome),
+        ruleId: rule ? str(rule.id) : '', ruleSentence: rule ? str(rule.sentence) : (typeof o.rule === 'string' ? o.rule : ''),
+        examined: str(o.examined),
+        took: typeof o.took_seconds === 'number' ? o.took_seconds : null,
+        usual: typeof o.usual_seconds === 'number' ? o.usual_seconds : null,
+        message: str(o.message) || '(no message given)', raw: raw
+      };
+    }
+    if (line.time !== null) prevTime = line.time;
+    line.hay = [LEVEL_WORD[line.level], line.source, line.chatTitle, line.message, line.ruleSentence, line.examined,
+      line.stage, line.outcome, line.kind, line.bad ? line.raw : ''].join(' \n ').toLowerCase();
+    out.push(line);
+  });
+  return out;
+}
+
+/* ---------- words ---------- */
+
+function two(n) { return (n < 10 ? '0' : '') + n; }
+function clock(ms) {
+  if (ms === null) return '--:--:--';
+  var d = new Date(ms);
+  return two(d.getHours()) + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds());
+}
+function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
+function duration(s) {
+  if (s < 90) return plural(Math.round(s), 'second');
+  if (s < 5400) return plural(Math.round(s / 60), 'minute');
+  return plural(Math.round(s / 360) / 10, 'hour');
+}
+function isSlow(l) {
+  return l.took !== null && l.usual !== null && l.usual > 0 && (l.outcome === 'slow' || l.took >= l.usual * 2);
+}
+var KIND_WORDS = {
+  'started': 'It started.', 'finished': 'It finished.', 'nothing to do': 'It ran and found nothing to do.',
+  'status': 'A chat reporting its own status.', 'tripwire': 'A tripwire, checked on a timer.'
+};
+var OUTCOME_WORDS = {
+  'ok': 'Fine.', 'slow': 'Passed, but slower than usual.', 'blocked': 'Held. Something needs sorting out.', 'skipped': 'Skipped.'
+};
+
+/* ---------- one row ---------- */
+
+function matches(l) {
+  if (!filters[l.level]) return false;
+  if (filters.chat && l.chatId !== filters.chat) return false;
+  if (filters.source && l.source !== filters.source) return false;
+  if (filters.q && l.hay.indexOf(filters.q) < 0) return false;
+  return true;
+}
+
+function buildMore(l) {
+  var more = el('div', 'more');
+  var dl = el('dl');
+  function add(k, v, id) {
+    dl.appendChild(el('dt', '', k));
+    var dd = el('dd', '', v);
+    if (id) { dd.appendChild(document.createTextNode(' ')); dd.appendChild(el('span', 'id', '(rule "' + id + '")')); }
+    dl.appendChild(dd);
+  }
+  if (l.bad) {
+    add('What happened', 'This line of the log file could not be read. It may be half-written or damaged.');
+    dl.appendChild(el('dt', '', 'Raw text'));
+    var dd = el('dd'); dd.appendChild(el('pre', '', l.raw)); dl.appendChild(dd);
+    more.appendChild(dl);
+    return more;
+  }
+  var automation = l.source.toLowerCase() !== 'chat';
+  if (l.ruleSentence) add('Rule', l.ruleSentence, l.ruleId);
+  else if (automation) add('Rule', 'The log did not say which rule caused this.');
+  if (l.examined) add('What it looked at', l.examined);
+  else if (automation && l.kind !== 'started') add('What it looked at', 'The log did not say.');
+  if (l.kind) add('What this line is', KIND_WORDS[l.kind] || l.kind);
+  if (l.outcome) add('Result', OUTCOME_WORDS[l.outcome] || l.outcome);
+  if (l.stage) add('Stage of the work', l.stage);
+  if (l.took !== null) add('How long', 'took ' + duration(l.took) + (l.usual !== null ? ' (usually ' + duration(l.usual) + ')' : ''));
+  add('From', automation ? l.source : 'the chat itself');
+  add('About', l.chatTitle ? 'the chat "' + l.chatTitle + '"' : 'no single chat');
+  add('When', l.time === null ? 'The log did not give a time.' : new Date(l.time).toLocaleString());
+  more.appendChild(dl);
+  return more;
+}
+
+function buildRow(l, i, isNew) {
+  var row = el('div', 'row ' + l.level + (isNew ? ' new' : ''));
+  row.setAttribute('data-i', i);
+  var b = el('button', 'line');
+  b.type = 'button';
+  b.setAttribute('aria-expanded', 'false');
+  b.appendChild(el('span', 't', clock(l.time)));
+  b.appendChild(el('span', 'lv', LEVEL_WORD[l.level]));
+  b.appendChild(el('span', 'src', l.source));
+  b.appendChild(el('span', 'chat' + (l.chatTitle ? '' : ' none'), l.chatTitle || '-'));
+  var msg = el('span', 'msg', l.message);
+  if (!l.bad && isSlow(l)) msg.appendChild(el('span', 'slow', ' (usually ' + duration(l.usual) + ', took ' + duration(l.took) + ')'));
+  b.appendChild(msg);
+  row.appendChild(b);
+  if (expanded[i]) openRow(row, l);
+  return row;
+}
+function openRow(row, l) {
+  row.classList.add('open');
+  row.firstChild.setAttribute('aria-expanded', 'true');
+  row.appendChild(buildMore(l));
+}
+logEl.addEventListener('click', function (ev) {
+  var b = ev.target.closest ? ev.target.closest('.line') : null;
+  if (!b) return;
+  var row = b.parentNode, i = +row.getAttribute('data-i');
+  if (expanded[i]) {
+    delete expanded[i];
+    row.classList.remove('open');
+    b.setAttribute('aria-expanded', 'false');
+    if (row.lastChild !== b) row.removeChild(row.lastChild);
+  } else {
+    expanded[i] = true;
+    openRow(row, lines[i]);
+    if (follow) toBottom();
+  }
+});
+
+/* ---------- the list ---------- */
+
+function toBottom() { logEl.scrollTop = logEl.scrollHeight; }
+
+function render() {
+  logEl.textContent = '';
+  var shown = [];
+  for (var i = 0; i < lines.length; i++) if (matches(lines[i])) shown.push(i);
+  var from = Math.max(0, shown.length - MAX_ROWS);
+  if (from > 0) logEl.appendChild(el('div', 'note', 'Only the newest ' + MAX_ROWS + ' matching lines are drawn. Narrow the filters to see older ones.'));
+  var frag = document.createDocumentFragment();
+  for (var k = from; k < shown.length; k++) frag.appendChild(buildRow(lines[shown[k]], shown[k], false));
+  logEl.appendChild(frag);
+  if (!lines.length) logEl.appendChild(el('div', 'note', 'The log is empty.'));
+  else if (!shown.length) logEl.appendChild(el('div', 'note', 'No lines match these filters.'));
+  placeDivider();
+  updateCount(shown.length);
+  if (follow) toBottom();
+  updateJump();
+}
+
+var divider = el('div', 'divider');
+divider.setAttribute('role', 'separator');
+divider.appendChild(el('span', 'dtext'));
+var seenBtn = el('button', '', 'Mark as seen');
+seenBtn.type = 'button';
+seenBtn.id = 'seen';
+seenBtn.title = 'Clears this divider. Lines that arrive afterwards will sit below a new one.';
+divider.appendChild(seenBtn);
+
+function placeDivider() {
+  if (seen >= lines.length) {
+    if (divider.parentNode) divider.parentNode.removeChild(divider);
+    return;
+  }
+  var b = 0, w = 0, n = lines.length - seen;
+  for (var i = seen; i < lines.length; i++) { if (lines[i].level === 'blocker') b++; else if (lines[i].level === 'warning') w++; }
+  var before = null, rows = logEl.children;
+  for (var r = rows.length - 1; r >= 0; r--) {
+    var di = rows[r].getAttribute('data-i');
+    if (di === null) continue;
+    if (+di >= seen) before = rows[r]; else break;
+  }
+  var text = 'Since you last looked: ' + plural(n, 'new line') + ', ' + plural(b, 'blocker') + ', ' + plural(w, 'warning');
+  if (!before) text += ' (hidden by the filters)';
+  divider.firstChild.textContent = text;
+  if (divider.parentNode !== logEl || divider.nextSibling !== before) logEl.insertBefore(divider, before);
+}
+
+var shownCount = 0;
+function updateCount(n) {
+  if (n !== undefined) shownCount = n;
+  $('count').textContent = 'showing ' + shownCount + ' of ' + plural(lines.length, 'line');
+}
+
+function addLine(l) {
+  var i = lines.length;
+  lines.push(l);
+  if (matches(l)) {
+    var note = logEl.querySelector('.note');
+    if (note && shownCount === 0) note.parentNode.removeChild(note);
+    logEl.appendChild(buildRow(l, i, true));
+    shownCount++;
+  }
+  placeDivider();
+  updateCount();
+  updateStrip();
+  updateSelects();
+  if (follow) toBottom();
+  updateJump();
+}
+
+/* ---------- follow ---------- */
+
+logEl.addEventListener('scroll', function () {
+  follow = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 24;
+  updateJump();
+});
+function updateJump() { $('jump').hidden = follow; }
+$('jump').addEventListener('click', function () { follow = true; toBottom(); updateJump(); });
+window.addEventListener('resize', function () { if (follow) toBottom(); });
+
+/* ---------- chat strip ---------- */
+
+function chatStatus(l, newest) {
+  var age = (l.time !== null && newest !== null) ? Math.max(0, Math.round((newest - l.time) / 60000)) : 0;
+  var word, level = l.level;
+  if (l.level === 'blocker' || l.outcome === 'blocked') { word = 'blocked'; level = 'blocker'; }
+  else if (/quiet/i.test(l.source) && l.kind === 'tripwire') word = 'quiet';
+  else if (l.kind === 'status' && l.level === 'warning') word = 'has a question';
+  else if (l.stage === 'landed') word = 'landed';
+  else if (l.stage === 'landing check') word = 'landing check';
+  else if (age >= QUIET_MINUTES) word = 'quiet';
+  else word = 'working';
+  return { word: word, level: level, age: age };
+}
+
+function updateStrip() {
+  var order = [], last = {}, newest = null;
+  lines.forEach(function (l) {
+    if (l.time !== null && (newest === null || l.time > newest)) newest = l.time;
+    if (!l.chatId || l.bad) return;
+    if (!last[l.chatId]) order.push(l.chatId);
+    last[l.chatId] = l;
+  });
+  if (!stripEl.firstChild) stripEl.appendChild(el('span', 'label', 'Chats:'));
+  Object.keys(chips).forEach(function (id) {
+    if (!last[id]) { stripEl.removeChild(chips[id]); delete chips[id]; }
+  });
+  order.forEach(function (id) {
+    var l = last[id], s = chatStatus(l, newest), c = chips[id];
+    if (!c) {
+      c = chips[id] = el('button', 'chip');
+      c.type = 'button';
+      c.setAttribute('data-chat', id);
+      c.appendChild(el('span', 'nm'));
+      c.appendChild(el('span', 'st'));
+      c.appendChild(el('span', 'age'));
+      stripEl.appendChild(c);
+    }
+    c.className = 'chip ' + s.level;
+    c.children[0].textContent = l.chatTitle + ': ';
+    c.children[1].textContent = s.word;
+    c.children[2].textContent = s.age >= 5 ? ' · ' + s.age + ' min' : '';
+    c.title = 'Latest line: "' + l.message + '"' + (s.age >= 5 ? ' That was ' + plural(s.age, 'minute') + ' before the newest line in the log.' : '') + ' Click to show only this chat.';
+    c.setAttribute('aria-pressed', filters.chat === id ? 'true' : 'false');
+  });
+  if (!order.length && !stripEl.querySelector('.none')) stripEl.appendChild(el('span', 'label none', 'none in this log yet'));
+  else if (order.length) { var nn = stripEl.querySelector('.none'); if (nn) stripEl.removeChild(nn); }
+}
+stripEl.addEventListener('click', function (ev) {
+  var c = ev.target.closest ? ev.target.closest('.chip') : null;
+  if (!c) return;
+  var id = c.getAttribute('data-chat');
+  filters.chat = filters.chat === id ? '' : id;
+  syncControls();
+  render();
+});
+
+/* ---------- filters ---------- */
+
+function fillSelect(sel, firstLabel, items, value) {
+  var sig = items.map(function (x) { return x[0]; }).join('\u0001');
+  if (sel._sig === sig) { sel.value = value; return; }
+  sel._sig = sig;
+  sel.textContent = '';
+  var o = el('option', '', firstLabel); o.value = ''; sel.appendChild(o);
+  items.forEach(function (x) { var p = el('option', '', x[1]); p.value = x[0]; sel.appendChild(p); });
+  sel.value = value;
+}
+function updateSelects() {
+  var chats = [], cs = {}, sources = [], ss = {};
+  lines.forEach(function (l) {
+    if (l.chatId && !cs[l.chatId]) { cs[l.chatId] = 1; chats.push([l.chatId, l.chatTitle]); }
+    if (!ss[l.source]) { ss[l.source] = 1; sources.push([l.source, l.source === 'chat' ? 'chat (a chat’s own status)' : l.source]); }
+  });
+  sources.sort(function (a, b) { return a[1].toLowerCase() < b[1].toLowerCase() ? -1 : 1; });
+  fillSelect($('fchat'), 'All chats', chats, filters.chat);
+  fillSelect($('fsource'), 'All automations', sources, filters.source);
+}
+function syncControls() {
+  var btns = document.querySelectorAll('.lvbtn');
+  for (var i = 0; i < btns.length; i++) btns[i].setAttribute('aria-pressed', filters[btns[i].getAttribute('data-level')] ? 'true' : 'false');
+  $('fchat').value = filters.chat;
+  $('fsource').value = filters.source;
+  if ($('q').value.trim().toLowerCase() !== filters.q) $('q').value = filters.q;
+  Object.keys(chips).forEach(function (id) { chips[id].setAttribute('aria-pressed', filters.chat === id ? 'true' : 'false'); });
+}
+function changed() { syncControls(); render(); }
+Array.prototype.forEach.call(document.querySelectorAll('.lvbtn'), function (b) {
+  b.addEventListener('click', function () { var lv = b.getAttribute('data-level'); filters[lv] = !filters[lv]; changed(); });
+});
+$('fchat').addEventListener('change', function () { filters.chat = this.value; changed(); });
+$('fsource').addEventListener('change', function () { filters.source = this.value; changed(); });
+$('q').addEventListener('input', function () { filters.q = this.value.trim().toLowerCase(); render(); });
+$('clear').addEventListener('click', function () {
+  filters = { blocker: true, warning: true, info: true, chat: '', source: '', q: '' };
+  $('q').value = '';
+  changed();
+});
+
+/* ---------- since you last looked ---------- */
+
+function markSeen() { seen = lines.length; placeDivider(); }
+seenBtn.addEventListener('click', function () { markSeen(); logEl.focus(); });
+window.addEventListener('blur', markSeen);   // lines that arrive while you are away land below the divider
+
+/* ---------- freshness stamp ---------- */
+
+function ago(ms) {
+  var s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  return s < 120 ? plural(s, 'second') + ' ago' : s < 7200 ? plural(Math.round(s / 60), 'minute') + ' ago' : plural(Math.round(s / 3600), 'hour') + ' ago';
+}
+function tickStamp() {
+  var st = $('stamp'), stale = Date.now() - lastRead > 20000;
+  if (mode === 'file') {
+    st.textContent = 'Opened the file: ' + ago(lastRead) + ' (it is not re-read)';
+    st.className = '';
+  } else {
+    st.textContent = 'Last read the log: ' + ago(lastRead) + (paused ? ' (paused)' : !queue.length ? ' (replay finished)' : '');
+    st.className = stale ? 'stale' : '';
+  }
+}
+setInterval(tickStamp, 1000);
+
+/* ---------- sample replay ---------- */
+
+function stopTimer() { if (timer) { clearTimeout(timer); timer = null; } }
+function schedule() {
+  stopTimer();
+  if (mode !== 'sample' || paused || !queue.length) return;
+  timer = setTimeout(function () {
+    timer = null;
+    lastRead = Date.now();
+    addLine(queue.shift());
+    updateReplayButtons();
+    tickStamp();
+    schedule();
+  }, 2000 + Math.random() * 2000);
+}
+function updateReplayButtons() {
+  var p = $('pause');
+  p.hidden = mode !== 'sample';
+  p.disabled = mode === 'sample' && !queue.length;
+  p.textContent = paused ? 'Resume' : 'Pause';
+  $('restart').textContent = mode === 'sample' ? 'Restart replay' : 'Back to the sample';
+  var m = $('mode');
+  m.textContent = mode === 'sample' ? 'Sample data, made up' : 'File: ' + fileName;
+  m.className = mode === 'sample' ? '' : 'real';
+}
+function reset(newLines) {
+  stopTimer();
+  lines = newLines; expanded = {}; seen = lines.length; follow = true; lastRead = Date.now();
+  if (filters.chat && !lines.some(function (l) { return l.chatId === filters.chat; })) filters.chat = '';
+  if (filters.source && !lines.some(function (l) { return l.source === filters.source; })) filters.source = '';
+  updateStrip(); updateSelects(); syncControls(); render(); updateReplayButtons(); tickStamp();
+}
+function startSample() {
+  var all = parseText($('sample-log').textContent);
+  var newest = null;
+  all.forEach(function (l) { if (l.time !== null && (newest === null || l.time > newest)) newest = l.time; });
+  var shift = newest === null ? 0 : Date.now() - newest;   // move the evening so it ends about now
+  all.forEach(function (l) { if (l.time !== null) l.time += shift; });
+  var first = Math.round(all.length * 2 / 3);
+  mode = 'sample'; paused = false; fileName = '';
+  queue = all.slice(first);
+  reset(all.slice(0, first));
+  schedule();
+}
+$('pause').addEventListener('click', function () {
+  paused = !paused;
+  updateReplayButtons(); tickStamp(); schedule();
+});
+$('restart').addEventListener('click', startSample);
+
+/* ---------- opening a real file ---------- */
+
+function openFile(f) {
+  if (!f) return;
+  var r = new FileReader();
+  r.onload = function () {
+    mode = 'file'; paused = false; queue = []; fileName = f.name;
+    reset(parseText(String(r.result)));
+  };
+  r.onerror = function () {
+    mode = 'file'; paused = false; queue = []; fileName = f.name;
+    reset([{ bad: true, level: 'warning', time: Date.now(), chatId: '', chatTitle: '', source: 'Log viewer', message: 'Could not open the file "' + f.name + '"', raw: 'The browser refused to read this file.', hay: 'warning could not open' }]);
+  };
+  r.readAsText(f);
+}
+$('file').addEventListener('change', function () { openFile(this.files && this.files[0]); this.value = ''; });
+var dragDepth = 0;
+function hasFiles(ev) {
+  var t = ev.dataTransfer && ev.dataTransfer.types;
+  return !!t && Array.prototype.indexOf.call(t, 'Files') >= 0;
+}
+window.addEventListener('dragenter', function (ev) { if (!hasFiles(ev)) return; ev.preventDefault(); dragDepth++; $('drop').hidden = false; });
+window.addEventListener('dragover', function (ev) { if (hasFiles(ev)) ev.preventDefault(); });
+window.addEventListener('dragleave', function (ev) { if (!hasFiles(ev)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $('drop').hidden = true; });
+window.addEventListener('drop', function (ev) {
+  if (!hasFiles(ev)) return;
+  ev.preventDefault(); dragDepth = 0; $('drop').hidden = true;
+  openFile(ev.dataTransfer.files && ev.dataTransfer.files[0]);
+});
+
+/* ---------- go ---------- */
+
+if (window.innerWidth < 600) $('filters').open = false;
+startSample();
+})();
+</script>
+</body>
+</html>
