@@ -12,6 +12,8 @@ Which file it follows: `C:\Projects\life-sim-log\events.jsonl`. If that is not t
 
 The viewer is only reachable from your own laptop, not from the network.
 
+Two quiet helpers. When a log has lines marked `"headline": true` (the finishing line of a real outcome such as a picture painted), the Log tab shows only those, plus warnings, blockers, lines waiting on you and stuck steps; "Show steps" beside the filters brings every line back and is remembered, with a count of how many steps are hidden. A log with no `headline` anywhere shows everything as before. A line about a picture (`thing_kind` `picture`, link ending in .png, .jpg, .jpeg, .webp or .gif) gets a small thumbnail at the end of its row and a larger one in its detail; click either to open it. Thumbnails need a web address, or a Windows path while the viewer runs from `start-log-viewer.cmd`, which serves pictures under `C:\Projects\` only; otherwise none is shown.
+
 ## The goal
 
 One always-open window where Crimson can see what has happened to the work their AI chats produce, and what is waiting for them, by recognising it and not by reading it.

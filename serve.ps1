@@ -1,6 +1,6 @@
 # A tiny web server for the log viewer. Windows PowerShell 5.1, nothing to install.
 # It listens on this computer only (127.0.0.1), serves this folder read-only, and
-# serves the real log at /live/events.jsonl. It writes nothing anywhere.
+# serves the real log at /live/events.jsonl, and pictures under C:\Projects\ at /image. It writes nothing anywhere.
 
 $ErrorActionPreference = 'Stop'
 $root = [System.IO.Path]::GetFullPath($PSScriptRoot)
@@ -108,6 +108,28 @@ function Read-LogBytes([string]$path) {
     return ,$bytes
 }
 
+# A file's bytes exactly as they are (for pictures), read so that the tools writing to it are never blocked.
+function Read-RawBytes([string]$path) {
+    $stream = New-Object System.IO.FileStream($path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, ([System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete))
+    try {
+        $buffer = New-Object byte[] ([int]$stream.Length)
+        $got = 0
+        while ($got -lt $buffer.Length) {
+            $n = $stream.Read($buffer, $got, $buffer.Length - $got)
+            if ($n -le 0) { break }
+            $got += $n
+        }
+    } finally {
+        $stream.Close()
+    }
+    if ($got -ne $buffer.Length) {
+        $short = New-Object byte[] $got
+        [System.Array]::Copy($buffer, $short, $got)
+        return ,$short
+    }
+    return ,$buffer
+}
+
 function Handle-Request($context) {
     $request = $context.Request
     $headOnly = ($request.HttpMethod -eq 'HEAD')
@@ -145,6 +167,77 @@ function Handle-Request($context) {
             return
         }
         Send-Bytes $context 200 'text/plain; charset=utf-8' $bytes $headOnly
+        return
+    }
+
+    if ($path -eq '/image') {
+        # A picture from the games folder, for the thumbnails. Only pictures, only under C:\Projects\, only if it exists.
+        # Other websites must not be able to probe which pictures exist: refuse cross-site asks.
+        $fetchSite = [string]$request.Headers['Sec-Fetch-Site']
+        if ($fetchSite -and $fetchSite -ne 'same-origin' -and $fetchSite -ne 'none') {
+            Send-Text $context 403 'Not available.' $headOnly
+            return
+        }
+        $originHeader = [string]$request.Headers['Origin']
+        if ($originHeader -and $originHeader -ne "http://127.0.0.1:$port" -and $originHeader -ne "http://localhost:$port") {
+            Send-Text $context 403 'Not available.' $headOnly
+            return
+        }
+        $wanted = $request.QueryString['path']
+        $imageTypes = @{ '.png' = 'image/png'; '.jpg' = 'image/jpeg'; '.jpeg' = 'image/jpeg'; '.webp' = 'image/webp'; '.gif' = 'image/gif' }
+        $imageFull = $null
+        if ($wanted -and -not $wanted.Contains([string][char]0)) {
+            try { $imageFull = [System.IO.Path]::GetFullPath($wanted) } catch { $imageFull = $null }
+        }
+        if ($null -eq $imageFull) {
+            Send-Text $context 404 'Not a usable picture path.' $headOnly
+            return
+        }
+        if (-not $imageFull.StartsWith('C:\Projects\', [System.StringComparison]::OrdinalIgnoreCase)) {
+            Send-Text $context 404 'Only pictures under C:\Projects\ are served.' $headOnly
+            return
+        }
+        $imageExt = [System.IO.Path]::GetExtension($imageFull).ToLowerInvariant()
+        if (-not $imageTypes.ContainsKey($imageExt)) {
+            Send-Text $context 404 'Only png, jpg, jpeg, webp and gif pictures are served.' $headOnly
+            return
+        }
+        if (-not (Test-Path -LiteralPath $imageFull -PathType Leaf)) {
+            Send-Text $context 404 'That picture is not there.' $headOnly
+            return
+        }
+        # No junctions or symlinks: the file and every folder from C:\Projects down to it must be plain.
+        $linked = $false
+        try {
+            $p = $imageFull
+            while ($p.Length -gt 'C:\Projects'.Length -and $p.StartsWith('C:\Projects\', [System.StringComparison]::OrdinalIgnoreCase)) {
+                if (((Get-Item -LiteralPath $p -Force).Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { $linked = $true; break }
+                $p = [System.IO.Path]::GetDirectoryName($p)
+                if ($null -eq $p) { break }
+            }
+        } catch { $linked = $true }
+        if ($linked) {
+            Send-Text $context 403 'Not available.' $headOnly
+            return
+        }
+        if ((New-Object System.IO.FileInfo($imageFull)).Length -gt 20MB) {
+            Send-Text $context 413 'That picture is too large.' $headOnly
+            return
+        }
+        try {
+            $imageBytes = Read-RawBytes $imageFull
+        } catch {
+            Send-Text $context 404 'That picture could not be read.' $headOnly
+            return
+        }
+        $response = $context.Response
+        $response.StatusCode = 200
+        $response.ContentType = $imageTypes[$imageExt]
+        $response.Headers.Set('Cache-Control', 'no-store')
+        $response.Headers.Set('X-Content-Type-Options', 'nosniff')
+        $response.ContentLength64 = $imageBytes.Length
+        if (-not $headOnly) { $response.OutputStream.Write($imageBytes, 0, $imageBytes.Length) }
+        $response.OutputStream.Close()
         return
     }
 
