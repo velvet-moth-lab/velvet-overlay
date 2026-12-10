@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Log viewer</title>
-<meta name="claude:search" content="A calm log viewer built around pieces of work: recordings, pages, pictures, tools and questions. Each line is a time, an icon, the thing's name and what happened to it. A short For you list at the top shows what is waiting for review.">
+<meta name="claude:search" content="A calm log viewer built around pieces of work: recordings, pages, pictures, tools, questions and things done in Unity. The Log tab shows each line as a time, an icon, the thing's name and what happened to it. The To do tab is a plain list of what is waiting for you: decide, review or answer.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 :root {
@@ -30,6 +30,13 @@ button { background: none; border: 0; padding: 0; text-align: left; cursor: poin
 .ic svg { width: 16px; height: 16px; display: block; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .ic svg .solid { fill: currentColor; }
 
+/* a small tooltip that shows at once, for the icons and the markers */
+#tip {
+  position: fixed; z-index: 10; left: 0; top: 0; pointer-events: none; max-width: 16rem;
+  background: #232936; border: 1px solid #3a4250; border-radius: 5px; padding: .1rem .5rem; font-size: .8rem; line-height: 1.5;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .5);
+}
+
 /* the two "for you" markers */
 .mk { display: inline-block; flex: none; }
 .mk.stuck { width: 9px; height: 9px; background: var(--text); border-radius: 1px; }
@@ -51,24 +58,41 @@ h1 { font-size: 1rem; font-weight: 600; margin: 0; padding-right: 3rem; }
 #menu button { display: block; width: 100%; padding: .4rem .7rem; border-radius: 5px; }
 #menu button:hover, #menu button:focus-visible { background: #232936; }
 
-/* ---------- for you ---------- */
-#foryou { flex: none; padding: .9rem var(--pad) 0; }
-#foryou h2 { font-size: .87rem; font-weight: 600; margin: 0 0 .15rem; }
-#fy-list { list-style: none; margin: 0; padding: 0; }
-#fy-list li.gap { margin-top: .45rem; }
-#fy-list button.item {
-  position: relative; display: flex; align-items: center; gap: .6rem; width: 100%; max-width: 30rem;
-  padding: .06rem .5rem .06rem 0; border-radius: 5px; line-height: 1.5;
+/* ---------- the two tabs ---------- */
+#tabs { flex: none; display: flex; gap: 1.5rem; padding: .55rem var(--pad) 0; border-bottom: 1px solid var(--edge); }
+#tabs button { padding: .25rem .1rem .4rem; color: var(--quiet); border-bottom: 2px solid transparent; margin-bottom: -1px; border-radius: 0; }
+#tabs button:hover { color: var(--text); }
+#tabs button[aria-selected=true] { color: var(--text); font-weight: 600; border-bottom-color: var(--text); }
+#view-log { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+
+/* ---------- to do ---------- */
+#view-todo { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 1.2rem var(--pad) 3rem; }
+#todo-in { max-width: 42rem; }
+.td-h { font-size: .87rem; font-weight: 400; color: var(--quiet); margin: 1.5rem 0 .2rem; }
+.td-h:first-child { margin-top: 0; }
+.td-list { list-style: none; margin: 0; padding: 0; }
+.td-row { display: flex; align-items: flex-start; gap: .75rem; margin: 0 -.6rem; padding: 0 .6rem; border-radius: 6px; }
+.td-row.can:hover { background: var(--raise); }
+.td-main {
+  flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: 4.2rem minmax(0, 1fr); column-gap: .6rem;
+  padding: .3rem 0; color: inherit; text-decoration: none; border-radius: 4px;
 }
-#fy-list button.item:hover { background: var(--raise); }
-#fy-list .slot, .line .slot { position: absolute; left: -1.15rem; top: 0; bottom: 0; width: 1rem; display: flex; align-items: center; justify-content: center; }
-#fy-list .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#fy-list button.fold { color: var(--quiet); padding: .06rem .4rem; margin-left: -.4rem; border-radius: 5px; }
-#fy-list button.fold:hover { color: var(--text); background: var(--raise); }
-#fy-none { margin: 0; color: var(--quiet); }
-#fy-legend { margin: .35rem 0 0; color: var(--quiet); font-size: .8rem; display: flex; flex-wrap: wrap; gap: .1rem 1.4rem; }
-#fy-legend span.k { display: inline-flex; align-items: center; gap: .45rem; }
-#fy-legend .mk.stuck { background: var(--quiet); }
+.td-act { font-weight: 600; }
+.td-what { min-width: 0; overflow-wrap: anywhere; }
+a.td-main:hover .td-name { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--quiet); }
+.td-sub { display: block; color: var(--quiet); font-size: .87rem; }
+.td-put { flex: none; color: var(--quiet); font-size: .87rem; padding: .38rem .2rem; border-radius: 4px; white-space: nowrap; }
+.td-put:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.td-away { margin-top: 1.5rem; }
+#td-away-btn { color: var(--quiet); font-size: .87rem; padding: .1rem .4rem; margin-left: -.4rem; border-radius: 5px; }
+#td-away-btn:hover { color: var(--text); background: var(--raise); }
+#td-away-btn .tw { display: inline-block; margin-right: .45em; transition: transform .12s; }
+#td-away-btn[aria-expanded=true] .tw { transform: rotate(90deg); }
+.td-away .td-list { margin-top: .2rem; }
+.td-away .td-act, .td-away .td-name { color: var(--quiet); font-weight: 400; }
+.td-note { margin: 1.6rem 0 0; color: var(--quiet); font-size: .8rem; }
+.td-none { margin: 0; color: var(--quiet); }
+.line .slot { position: absolute; left: -1.15rem; top: 0; bottom: 0; width: 1rem; display: flex; align-items: center; justify-content: center; }
 
 /* ---------- filters ---------- */
 #filters { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .9rem var(--pad) .7rem; }
@@ -97,7 +121,7 @@ h1 { font-size: 1rem; font-weight: 600; margin: 0; padding-right: 3rem; }
 
 /* ---------- the log ---------- */
 #logwrap { flex: 1 1 auto; min-height: 0; position: relative; display: flex; }
-#log { flex: 1; overflow-y: auto; padding-bottom: 3rem; }
+#logbox { flex: 1; overflow-y: auto; padding-bottom: 3rem; }
 #cols, .line {
   display: grid; grid-template-columns: var(--tw) var(--iw) var(--nw) minmax(0, 1fr) 1.5rem; column-gap: var(--gap);
   padding: .22rem var(--pad); width: 100%; max-width: 60rem; align-items: start;
@@ -113,8 +137,8 @@ h1 { font-size: 1rem; font-weight: 600; margin: 0; padding-right: 3rem; }
 .t { color: var(--quiet); font-variant-numeric: tabular-nums; }
 .line .ic { margin-top: .3rem; }
 .thing { min-width: 0; overflow-wrap: anywhere; }
-.thing button { display: inline; border-radius: 3px; }
-.thing button:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--quiet); }
+.thing a { color: inherit; text-decoration: none; border-radius: 3px; }
+.thing a:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--quiet); }
 .state { color: var(--quiet); overflow-wrap: anywhere; }
 .row.warning .state { color: var(--warn); }
 .row.blocker .state { color: var(--block); }
@@ -135,6 +159,9 @@ h1 { font-size: 1rem; font-weight: 600; margin: 0; padding-right: 3rem; }
 .more dt { color: var(--quiet); }
 .more dd { margin: 0; overflow-wrap: anywhere; }
 .more a { color: var(--link); }
+.more .acts { display: flex; flex-wrap: wrap; gap: .1rem 1.3rem; margin-bottom: .4rem; }
+.more .acts button { color: var(--quiet); border-radius: 3px; }
+.more .acts button:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 .more pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 .more .one + .one { margin-top: .7rem; }
 .more .at { color: var(--quiet); font-variant-numeric: tabular-nums; }
@@ -148,7 +175,7 @@ h1 { font-size: 1rem; font-weight: 600; margin: 0; padding-right: 3rem; }
   background: rgba(13, 15, 19, .9); border: 2px dashed var(--quiet); font-size: 1.05rem; pointer-events: none;
 }
 
-@media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .chev, #td-away-btn .tw { transition: none; } }
 
 @media (max-width: 700px) {
   :root { --pad: 1.4rem; --gap: .7rem; }
@@ -164,6 +191,8 @@ h1 { font-size: 1rem; font-weight: 600; margin: 0; padding-right: 3rem; }
   .more dl { grid-template-columns: 3.4rem minmax(0, 1fr); column-gap: .7rem; }
   #q { max-width: none; }
   #jump { right: 1rem; }
+  .td-main { grid-template-columns: 3.9rem minmax(0, 1fr); column-gap: .5rem; }
+  .td-row { gap: .5rem; }
 }
 </style>
 </head>
@@ -177,12 +206,11 @@ h1 { font-size: 1rem; font-weight: 600; margin: 0; padding-right: 3rem; }
   </div>
   <input id="file" class="sr" type="file" accept=".jsonl,.json,.log,.txt" tabindex="-1" aria-hidden="true">
 </header>
-<section id="foryou" aria-labelledby="fy-title">
-  <h2 id="fy-title">For you</h2>
-  <ul id="fy-list"></ul>
-  <p id="fy-none" hidden>Nothing for you.</p>
-  <p id="fy-legend" hidden><span class="k"><span class="mk stuck" aria-hidden="true"></span>something is stuck until you look</span><span class="k"><span class="mk free" aria-hidden="true"></span>whenever you have time</span></p>
-</section>
+<div id="tabs" role="tablist" aria-label="What to look at">
+  <button type="button" role="tab" id="tab-log" aria-controls="view-log" aria-selected="true">Log</button>
+  <button type="button" role="tab" id="tab-todo" aria-controls="view-todo" aria-selected="false">To do</button>
+</div>
+<div id="view-log" role="tabpanel" aria-labelledby="tab-log">
 <div id="filters">
   <span class="switch" role="group" aria-label="Which lines to show">
     <button type="button" id="f-all" aria-pressed="true">Everything</button>
@@ -197,13 +225,18 @@ h1 { font-size: 1rem; font-weight: 600; margin: 0; padding-right: 3rem; }
   </div>
 </div>
 <div id="logwrap">
-  <div id="log" tabindex="-1">
+  <div id="logbox" tabindex="-1">
     <div id="cols" aria-hidden="true"><div>Time</div><div></div><div class="cthing">Thing</div><div class="cstate">What happened</div><div></div></div>
     <div id="rows" role="log" aria-label="Log lines, newest at the bottom"></div>
   </div>
   <button id="jump" type="button" hidden>Jump to newest</button>
   <div id="drop" hidden>Drop the log file to open it</div>
 </div>
+</div>
+<main id="view-todo" role="tabpanel" aria-labelledby="tab-todo" tabindex="-1" hidden>
+  <div id="todo-in"></div>
+</main>
+<div id="tip" aria-hidden="true" hidden></div>
 
 <!-- The content lives outside this page. This file only sets window.LOG_LINES. -->
 <script src="data/real-log.js"></script>
@@ -231,18 +264,61 @@ var KINDS = {
   tool: { one: 'Tool', many: 'Tools',
     svg: '<rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.6"/><path d="M1.75 6.1h12.5"/><path d="M4 4.45h.01M6 4.45h.01"/>' },
   question: { one: 'Question', many: 'Questions',
-    svg: '<path d="M2.9 2.75h10.2a1.15 1.15 0 0 1 1.15 1.15v5.7a1.15 1.15 0 0 1-1.15 1.15H7.6L4.6 13.6v-2.85H2.9A1.15 1.15 0 0 1 1.75 9.6V3.9A1.15 1.15 0 0 1 2.9 2.75z"/>' }
+    svg: '<path d="M2.9 2.75h10.2a1.15 1.15 0 0 1 1.15 1.15v5.7a1.15 1.15 0 0 1-1.15 1.15H7.6L4.6 13.6v-2.85H2.9A1.15 1.15 0 0 1 1.75 9.6V3.9A1.15 1.15 0 0 1 2.9 2.75z"/>' },
+  unity: { one: 'Done in Unity', many: 'Done in Unity',
+    svg: '<rect x="1.25" y="4.25" width="13.5" height="7.5" rx="3.75"/><path d="M5.1 6.7v2.6M3.8 8h2.6"/><path d="M10.1 8.9h.01M11.9 7.1h.01"/>' }
 };
 var OTHER_KIND = { one: 'Something else', many: 'Everything else', svg: '<circle class="solid" cx="8" cy="8" r="2.1"/>' };
-var KIND_ORDER = ['recording', 'page', 'picture', 'tool', 'question', ''];
+var KIND_ORDER = ['recording', 'page', 'picture', 'tool', 'question', 'unity', ''];
 function kindInfo(kind) { return KINDS.hasOwnProperty(kind) ? KINDS[kind] : OTHER_KIND; }
 function icon(kind, label) {
   var k = kindInfo(kind), s = el('span', 'ic');
   s.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">' + k.svg + '</svg>';   // fixed drawings from the list above, never text from a log
   if (label === false) s.setAttribute('aria-hidden', 'true');
-  else { s.setAttribute('role', 'img'); s.setAttribute('aria-label', label || k.one); s.title = label || k.one; }
+  else { s.setAttribute('role', 'img'); s.setAttribute('aria-label', label || k.one); setTip(s, label || k.one); }
   return s;
 }
+
+/* ---------- THE SMALL TOOLTIP ----------
+   An icon says what it is in two ways: the browser's own "title", and this small box, which shows at once without the browser's wait.
+   While the box is showing, the title is set aside so the two never show together. */
+var tipEl = $('tip'), tipFor = null;
+function setTip(node, words) { node.title = words; node.setAttribute('data-tip', words); }
+function showTip(node) {
+  hideTip();
+  tipFor = node;
+  node.removeAttribute('title');
+  tipEl.textContent = node.getAttribute('data-tip');
+  tipEl.hidden = false;
+  var r = node.getBoundingClientRect(), w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+  var x = Math.max(6, Math.min(r.left + r.width / 2 - w / 2, window.innerWidth - w - 6));
+  var y = r.bottom + 6;
+  if (y + h > window.innerHeight - 4) y = r.top - h - 6;
+  tipEl.style.left = Math.round(x) + 'px';
+  tipEl.style.top = Math.round(y) + 'px';
+}
+function hideTip() {
+  if (!tipFor) return;
+  tipFor.title = tipFor.getAttribute('data-tip');
+  tipFor = null;
+  tipEl.hidden = true;
+}
+function tipHolder(ev) { return (ev.target && ev.target.closest) ? ev.target.closest('[data-tip]') : null; }
+document.addEventListener('mouseover', function (ev) {
+  var n = tipHolder(ev);
+  if (n === tipFor) return;
+  if (n) showTip(n); else hideTip();
+});
+document.addEventListener('mouseout', function (ev) { if (!ev.relatedTarget) hideTip(); });
+document.addEventListener('focusin', function (ev) {
+  var n = tipHolder(ev), byKeys = false;
+  try { byKeys = !!n && n.matches(':focus-visible'); } catch (e) { byKeys = !!n; }
+  if (byKeys) showTip(n);
+});
+document.addEventListener('focusout', hideTip);
+document.addEventListener('mousedown', hideTip);
+document.addEventListener('scroll', hideTip, true);
+document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') hideTip(); });
 
 /* ---------- THE STATE WORDS ----------
    What a line says is built here. A step that happened is shown quietly with no mark.
@@ -257,14 +333,29 @@ function shownState(l) {
 var MARKER_WORDS = { stuck: 'something is stuck until you look', free: 'whenever you have time' };
 function marker(l) {
   var kind = l.stuck ? 'stuck' : 'free', slot = el('span', 'slot'), m = el('span', 'mk ' + kind);
-  m.title = MARKER_WORDS[kind];
+  setTip(m, MARKER_WORDS[kind]);
   slot.appendChild(m);
   slot.appendChild(el('span', 'sr', 'For you: ' + MARKER_WORDS[kind] + '. '));
   return slot;
 }
 
 var MAX_ROWS = 3000;
-var MAX_FOR_YOU = 6;
+
+/* ---------- THE TO-DO WORDS ----------
+   Every row of the To do tab starts with one of these three words. A line can name its own with "action".
+   A line that does not gets "Answer" when it is a question and "Review" otherwise. */
+var ACTIONS = ['Decide', 'Review', 'Answer'];
+function readAction(v) {
+  v = str(v).trim().toLowerCase();
+  for (var i = 0; i < ACTIONS.length; i++) if (ACTIONS[i].toLowerCase() === v) return ACTIONS[i];
+  return '';
+}
+function actionFor(l) { return l.action || (l.kind === 'question' ? 'Answer' : 'Review'); }
+var TODO_WORDS = {
+  stuck: 'Holding things up', free: 'Whenever', none: 'Nothing needs you.', noLink: 'nothing to open yet',
+  put: 'Put away', back: 'Bring back',
+  note: 'Putting something away only tidies this list for you. It does not tell any chat.'
+};
 
 var lines = [];
 var mode = 'data';       // 'data' (the log in the data folder), 'file' (one you opened) or 'none'
@@ -275,9 +366,12 @@ var expanded = {};
 var sinceIndex = -1;     // lines from this index on are new since the last visit (-1: none)
 var filters = { show: '', kind: null, thing: null, q: '' };   // show: '' (everything), 'warning', 'blocker' or 'you'
 var openList = [];       // what is still waiting on you
-var showAllForYou = false;
+var linkOf = {};         // for each thing, the address its name opens
+var tab = 'log';         // 'log' or 'todo'
+var away = {};           // what you have put away in the To do tab
+var awayOpen = false;    // is the "Put away" group unfolded
 
-var logEl = $('log'), rowsEl = $('rows');
+var logEl = $('logbox'), rowsEl = $('rows');
 
 /* ---------- reading lines ---------- */
 
@@ -299,6 +393,9 @@ function louder(a, b) { return LOUDNESS[b] > LOUDNESS[a] ? b : a; }
 function nameId(name) { return 'name:' + name.toLowerCase(); }
 
 // A link is only made clickable when it is a web address or a full file path. Anything else stays plain text.
+// A file path can only be opened when this page was itself opened from disk, so anywhere else it stays plain text too.
+var ON_DISK = false;
+try { ON_DISK = window.location.protocol === 'file:'; } catch (e) { ON_DISK = false; }
 function safeHref(v) {
   v = str(v).trim();
   if (!v || /[\u0000-\u001f]/.test(v)) return '';
@@ -310,7 +407,7 @@ function safeHref(v) {
   if (!href) return '';
   try {
     var u = new URL(href);
-    return (u.protocol === 'http:' || u.protocol === 'https:' || u.protocol === 'file:') ? u.href : '';
+    return (u.protocol === 'http:' || u.protocol === 'https:' || (u.protocol === 'file:' && ON_DISK)) ? u.href : '';
   } catch (e) { return ''; }
 }
 // What a link looks like on screen: a long save address is cut down to its short code. The full address is still what opens.
@@ -339,11 +436,11 @@ function whyUnreadable(o) {
 
 function blankLine() {
   return { time: null, thing: '', thingId: '', kind: '', state: '', level: 'info', who: '', where: '', detail: '', linkText: '', href: '',
-    needsYou: false, stuck: false, resolves: false, openKey: '', thread: '', resolvesThreads: [], extras: [], raw: '' };
+    needsYou: false, stuck: false, resolves: false, action: '', todo: '', waiting: '', openKey: '', thread: '', resolvesThreads: [], extras: [], raw: '' };
 }
 
 // Today's shape: time, thing, thing_kind, thing_id, state, level,
-// plus optional who, where, detail, link, needs_you, stuck, resolves.
+// plus optional who, where, detail, link, needs_you, stuck, resolves, and for the To do tab: action, todo, waiting.
 function readToday(o, prevTime, raw) {
   var l = blankLine(), tm = Date.parse(o.time);
   l.time = isNaN(tm) ? prevTime : tm;
@@ -356,6 +453,7 @@ function readToday(o, prevTime, raw) {
   l.who = str(o.who).trim(); l.where = str(o.where).trim(); l.detail = str(o.detail).trim();
   l.linkText = str(o.link).trim(); l.href = safeHref(l.linkText);
   l.needsYou = o.needs_you === true; l.stuck = l.needsYou && o.stuck === true; l.resolves = o.resolves === true;
+  l.action = readAction(o.action); l.todo = str(o.todo).trim(); l.waiting = str(o.waiting).trim();
   l.openKey = l.thingId;
   l.raw = raw;
   return l;
@@ -486,6 +584,7 @@ function readOlder(o, prevTime, raw, names) {
   l.who = who; l.where = stage ? 'Stage: ' + stage : ''; l.detail = str(o.message).trim();
   l.linkText = str(o.link).trim(); l.href = safeHref(l.linkText);
   l.needsYou = asks;
+  if (asks) l.action = 'Answer';   // in the oldest shapes, what waits on you is always a chat's question
   l.older = true; l.closeKey = who + '\u0001' + chatId; l.openKey = 'older:' + l.closeKey;
   l.calm = level === 'info' && !asks && (isChat || (kind === 'finished' && outcome === 'ok'));
   l.extras = extras; l.raw = raw;
@@ -500,7 +599,7 @@ function badLine(why, notJson, raw, time) {
 }
 function addHay(l) {
   l.hay = [l.level === 'blocker' ? BLOCKER_WORD : l.level === 'warning' ? 'warning' : '', l.thing, shownState(l), l.state, kindInfo(l.kind).one,
-    l.who, l.detail, l.where, l.linkText, l.bad ? l.raw : '', l.extras.map(function (x) { return x[1]; }).join(' \n ')].join(' \n ').toLowerCase();
+    l.who, l.detail, l.where, l.linkText, l.todo, l.waiting, l.bad ? l.raw : '', l.extras.map(function (x) { return x[1]; }).join(' \n ')].join(' \n ').toLowerCase();
   return l;
 }
 
@@ -566,47 +665,153 @@ function findOpen() {
   openList = stuck.concat(rest);   // what is stuck comes first
 }
 
-function updateForYou() {
-  var ul = $('fy-list');
-  ul.textContent = '';
-  $('fy-none').hidden = openList.length > 0;
-  $('fy-legend').hidden = openList.length === 0;
-  ul.hidden = openList.length === 0;
-  var shown = showAllForYou ? openList : openList.slice(0, MAX_FOR_YOU), hadStuck = false;
-  shown.forEach(function (x) {
-    var l = x.line, li = el('li'), b = el('button', 'item');
-    if (!l.stuck && hadStuck) { li.className = 'gap'; hadStuck = false; }
-    if (l.stuck) hadStuck = true;
-    b.type = 'button';
-    b.setAttribute('data-thing', l.thingId);
-    b.title = 'Show only this';
-    b.appendChild(marker(l));
-    b.appendChild(icon(l.kind));
-    b.appendChild(el('span', 'name', l.thing));
-    li.appendChild(b);
-    ul.appendChild(li);
-  });
-  if (openList.length > MAX_FOR_YOU) {
-    var li = el('li'), f = el('button', 'fold', showAllForYou ? 'show fewer' : 'and ' + (openList.length - MAX_FOR_YOU) + ' more');
-    f.type = 'button';
-    f.setAttribute('aria-expanded', showAllForYou ? 'true' : 'false');
-    li.appendChild(f);
-    ul.appendChild(li);
-  }
+// What a thing's name opens: the link on the line that is waiting on you if there is one, otherwise the latest link any of its lines carries.
+function findLinks() {
+  linkOf = {};
+  lines.forEach(function (l) { if (!l.bad && l.href) linkOf[l.thingId] = l.href; });
+  openList.forEach(function (x) { if (x.line.href) linkOf[x.line.thingId] = x.line.href; });
 }
-$('fy-list').addEventListener('click', function (ev) {
+function hrefFor(l) { return l.bad ? '' : (l.href || linkOf[l.thingId] || ''); }
+function opener(href, cls, words) {
+  var a = el('a', cls, words);
+  a.href = href;              // already checked: a web address or a file path, nothing else
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  return a;
+}
+
+/* ---------- the To do tab ---------- */
+
+// Putting a row away is remembered by the thing and the time it was asked, so a fresh ask about the same thing shows up again.
+var AWAY_KEY = 'logviewer.putaway';
+function todoKey(l) { return l.openKey + '@' + (l.time === null ? '' : l.time); }
+function loadAway() {
+  away = {};
+  try {
+    var v = JSON.parse(window.localStorage.getItem(AWAY_KEY) || '[]');
+    if (Array.isArray(v)) v.forEach(function (k) { if (typeof k === 'string') away[k] = true; });
+  } catch (e) { away = {}; }
+}
+function saveAway() {
+  try { window.localStorage.setItem(AWAY_KEY, JSON.stringify(Object.keys(away))); } catch (e) { /* it still works until the page is closed */ }
+}
+
+function todoRow(l, isAway) {
+  var li = el('li', 'td-row'), href = hrefFor(l), main;
+  if (href) { main = opener(href, 'td-main', null); li.className += ' can'; }
+  else main = el('div', 'td-main');
+  main.appendChild(el('span', 'td-act', actionFor(l)));
+  var what = el('span', 'td-what');
+  what.appendChild(el('span', 'td-name', l.todo || l.thing));
+  if (l.stuck && l.waiting && !isAway) what.appendChild(el('span', 'td-sub', l.waiting));
+  if (!href) what.appendChild(el('span', 'td-sub', TODO_WORDS.noLink));
+  main.appendChild(what);
+  li.appendChild(main);
+  var b = el('button', 'td-put', isAway ? TODO_WORDS.back : TODO_WORDS.put);
+  b.type = 'button';
+  b.setAttribute('data-key', todoKey(l));
+  b.setAttribute('aria-label', (isAway ? TODO_WORDS.back : TODO_WORDS.put) + ': ' + actionFor(l) + ' ' + (l.todo || l.thing));
+  li.appendChild(b);
+  return li;
+}
+function renderTodo() {
+  var box = $('todo-in');
+  box.textContent = '';
+  if (!openList.length) { box.appendChild(el('p', 'td-none', TODO_WORDS.none)); return; }
+  var live = [], put = [];
+  openList.forEach(function (x) { (away[todoKey(x.line)] ? put : live).push(x.line); });
+  function group(words, list) {
+    if (!list.length) return;
+    box.appendChild(el('h2', 'td-h', words));
+    var ul = el('ul', 'td-list');
+    list.forEach(function (l) { ul.appendChild(todoRow(l, false)); });
+    box.appendChild(ul);
+  }
+  group(TODO_WORDS.stuck, live.filter(function (l) { return l.stuck; }));
+  group(TODO_WORDS.free, live.filter(function (l) { return !l.stuck; }));
+  if (put.length) {
+    var sec = el('div', 'td-away'), t = el('button');
+    t.type = 'button'; t.id = 'td-away-btn';
+    t.setAttribute('aria-expanded', awayOpen ? 'true' : 'false');
+    var tw = el('span', 'tw', '›');
+    tw.setAttribute('aria-hidden', 'true');
+    t.appendChild(tw);
+    t.appendChild(document.createTextNode(TODO_WORDS.put + ' (' + put.length + ')'));
+    sec.appendChild(t);
+    if (awayOpen) {
+      var ul = el('ul', 'td-list');
+      put.forEach(function (l) { ul.appendChild(todoRow(l, true)); });
+      sec.appendChild(ul);
+    }
+    box.appendChild(sec);
+  }
+  box.appendChild(el('p', 'td-note', TODO_WORDS.note));
+}
+$('todo-in').addEventListener('click', function (ev) {
   var b = ev.target.closest ? ev.target.closest('button') : null;
   if (!b) return;
-  if (b.className === 'fold') {
-    showAllForYou = !showAllForYou;
-    updateForYou();
-    var f = $('fy-list').querySelector('.fold');
-    if (f) f.focus();
-    if (follow) toBottom();
+  if (b.id === 'td-away-btn') {
+    awayOpen = !awayOpen;
+    renderTodo();
+    $('td-away-btn').focus();
     return;
   }
-  showThing(b.getAttribute('data-thing'));
+  var key = b.getAttribute('data-key');
+  if (!key) return;
+  // where the keyboard goes next: the row that takes this one's place, or the "Put away" group
+  var wasAway = !!away[key];
+  function sameGroup() {
+    return Array.prototype.filter.call($('todo-in').querySelectorAll('.td-put'), function (x) { return !!away[x.getAttribute('data-key')] === wasAway; });
+  }
+  var at = sameGroup().indexOf(b);
+  if (wasAway) delete away[key]; else away[key] = true;
+  saveAway();
+  renderTodo();
+  var left = sameGroup(), next = left.length ? left[Math.min(Math.max(at, 0), left.length - 1)] : null;
+  (next || $('td-away-btn') || $('view-todo')).focus({ preventScroll: true });
 });
+
+/* ---------- the two tabs ---------- */
+
+var TAB_KEY = 'logviewer.tab';
+var TAB_HASH = { log: '#log', todo: '#to-do' };
+function tabFromHash() {
+  var h = '';
+  try { h = String(window.location.hash).toLowerCase(); } catch (e) { h = ''; }
+  return h === TAB_HASH.log ? 'log' : h === TAB_HASH.todo ? 'todo' : '';
+}
+var keptTop = 0;   // where the log was scrolled to when you left it
+function setTab(name, remember) {
+  if (tab === 'log' && name === 'todo') keptTop = logEl.scrollTop;
+  var back = tab !== 'log' && name !== 'todo';
+  tab = name === 'todo' ? 'todo' : 'log';
+  $('view-log').hidden = tab !== 'log';
+  $('view-todo').hidden = tab !== 'todo';
+  $('tab-log').setAttribute('aria-selected', tab === 'log' ? 'true' : 'false');
+  $('tab-todo').setAttribute('aria-selected', tab === 'todo' ? 'true' : 'false');
+  if (remember) {
+    try { window.localStorage.setItem(TAB_KEY, tab); } catch (e) { /* not remembered, and that is fine */ }
+    if (tabFromHash() !== tab) {
+      try { window.history.replaceState(null, '', TAB_HASH[tab]); }
+      catch (e) { try { window.location.hash = TAB_HASH[tab]; } catch (e2) { /* the address stays as it was */ } }
+    }
+  }
+  if (tab === 'log') { if (follow) toBottom(); else if (back) logEl.scrollTop = keptTop; updateJump(); }
+}
+function firstTab() {
+  var t = tabFromHash();
+  if (!t) { try { t = window.localStorage.getItem(TAB_KEY) || ''; } catch (e) { t = ''; } }
+  return t === 'todo' ? 'todo' : 'log';
+}
+$('tab-log').addEventListener('click', function () { setTab('log', true); });
+$('tab-todo').addEventListener('click', function () { setTab('todo', true); });
+$('tabs').addEventListener('keydown', function (ev) {
+  if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+  ev.preventDefault();
+  setTab(tab === 'log' ? 'todo' : 'log', true);
+  $(tab === 'log' ? 'tab-log' : 'tab-todo').focus();
+});
+window.addEventListener('hashchange', function () { var t = tabFromHash(); if (t && t !== tab) setTab(t, true); });
 
 function updateCaption() {
   var c = $('caption');
@@ -641,11 +846,8 @@ function matches(l) {
 }
 
 function linkTo(l) {
-  var a = el('a', '', linkWords(l.linkText));
-  a.href = l.href;            // already checked: a web address or a file path, nothing else
+  var a = opener(l.href, '', linkWords(l.linkText));
   a.title = l.linkText;
-  a.target = '_blank';
-  a.rel = 'noopener noreferrer';
   return a;
 }
 // The opened detail: a small table, label on the left, value on the right. Empty ones are left out.
@@ -670,8 +872,20 @@ function factsFor(l) {
   if (!dl.firstChild) add('Detail', 'Nothing more was written down.');
   return dl;
 }
+// At the top of the opened detail: "Open" when the thing has something to open, and "Show its history" for all of its lines.
 function buildMore(group) {
-  var more = el('div', 'more');
+  var more = el('div', 'more'), last = lines[group[group.length - 1]];
+  if (!last.bad) {
+    var acts = el('div', 'acts'), href = hrefFor(last);
+    if (href) acts.appendChild(opener(href, '', 'Open'));
+    if (filters.thing !== last.thingId) {
+      var h = el('button', 'hist', 'Show its history');
+      h.type = 'button';
+      h.setAttribute('data-thing', last.thingId);
+      acts.appendChild(h);
+    }
+    if (acts.firstChild) more.appendChild(acts);
+  }
   group.forEach(function (i) {
     var one = el('div', 'one');
     if (group.length > 1) one.appendChild(el('div', 'at', clock(lines[i].time)));
@@ -693,14 +907,12 @@ function buildRow(group) {
   line.appendChild(t);
   line.appendChild(icon(l.kind));
   var thing = el('span', 'thing');
-  if (l.bad) thing.textContent = l.thing;
-  else {
-    var nb = el('button', 'name', l.thing);
-    nb.type = 'button';
-    nb.setAttribute('data-thing', l.thingId);
-    nb.title = 'Show only this';
-    thing.appendChild(nb);
-  }
+  var href = hrefFor(l);
+  if (href) {
+    var na = opener(href, 'name', l.thing);   // the name opens the thing itself
+    na.title = 'Open in a new tab';
+    thing.appendChild(na);
+  } else thing.textContent = l.thing;         // nothing to open: plain words
   line.appendChild(thing);
   var state = el('span', 'state');
   if (l.level === 'blocker') state.appendChild(el('span', 'lv', BLOCKER_WORD));
@@ -737,8 +949,9 @@ function groupOf(k) {
 }
 rowsEl.addEventListener('click', function (ev) {
   if (!ev.target.closest) return;
-  var name = ev.target.closest('.thing button');
-  if (name) { showThing(name.getAttribute('data-thing')); return; }   // the name links a thing's lines together
+  if (ev.target.closest('.thing a')) return;                          // the name is a link: let it open, and leave the row as it is
+  var hist = ev.target.closest('.more .hist');
+  if (hist) { showThing(hist.getAttribute('data-thing')); return; }   // every line of this thing, in order
   var line = ev.target.closest('.line');
   if (!line) return;
   var sel = window.getSelection ? String(window.getSelection()) : '';
@@ -807,6 +1020,7 @@ function render() {
 /* ---------- follow the newest ---------- */
 
 logEl.addEventListener('scroll', function () {
+  if (tab !== 'log') return;
   follow = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 24;
   updateJump();
 });
@@ -830,7 +1044,7 @@ function updateKinds() {
     b.setAttribute('data-kind', k);
     b.setAttribute('aria-pressed', 'false');
     b.setAttribute('aria-label', 'Show only: ' + info.many);
-    b.title = info.many;
+    setTip(b, info.many);
     b.appendChild(icon(k, false));
     box.appendChild(b);
   });
@@ -894,10 +1108,10 @@ function sinceLastLook(key, count) {
 
 function show(newMode, newLines, name) {
   mode = newMode; fileName = name || ''; openedAt = Date.now();
-  lines = newLines; expanded = {}; follow = true; showAllForYou = false;
+  lines = newLines; expanded = {}; follow = true; awayOpen = false;
   filters = { show: '', kind: null, thing: null, q: '' };
   sinceIndex = mode === 'none' ? -1 : sinceLastLook(mode === 'file' ? 'file.' + fileName : 'data', lines.length);
-  findOpen(); updateKinds(); syncControls(); updateCaption(); updateForYou(); render();
+  findOpen(); findLinks(); updateKinds(); syncControls(); updateCaption(); renderTodo(); render();
 }
 // The content is not part of this page. data/real-log.js hands over the raw lines of the log, one piece of text per line.
 function showData() {
@@ -955,6 +1169,8 @@ $('m-open').addEventListener('click', function () { setMenu(false, true); $('fil
 
 /* ---------- go ---------- */
 
+loadAway();
+setTab(firstTab(), false);
 showData();
 })();
 </script>
