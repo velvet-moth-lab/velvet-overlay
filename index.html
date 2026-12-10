@@ -113,6 +113,14 @@ a.td-main:hover .td-name { text-decoration: underline; text-underline-offset: 3p
 }
 #q::placeholder { color: var(--quiet); opacity: 1; }
 #q:hover { border-color: var(--edge); }
+#steps { color: var(--quiet); border-radius: 6px; padding: .2rem .55rem; min-height: 2.05rem; white-space: nowrap; }
+#steps:hover { color: var(--text); background: var(--raise); }
+#steps[aria-pressed=true] { color: var(--text); box-shadow: inset 0 0 0 1px var(--edge); }
+#stepsnote { color: var(--quiet); font-size: .87rem; }
+.pic { display: inline-block; vertical-align: middle; margin-left: .6rem; line-height: 0; }
+.pic img { height: 48px; width: auto; max-width: 12rem; border-radius: 6px; display: block; }
+.more .pic.big { display: block; margin: 0 0 .5rem; }
+.more .pic.big img { height: auto; max-height: none; width: auto; max-width: min(320px, 100%); }
 #chipbar { flex: 1 0 100%; }
 #chip { display: inline-flex; align-items: center; flex-wrap: wrap; gap: .1rem .5rem; background: var(--raise); border: 1px solid var(--edge); border-radius: 7px; padding: .2rem .7rem; max-width: 100%; }
 #chip:hover { border-color: #4a5568; }
@@ -221,6 +229,7 @@ a.td-main:hover .td-name { text-decoration: underline; text-underline-offset: 3p
     <button type="button" id="f-you" aria-pressed="false">For you</button>
   </span>
   <span id="kinds" role="group" aria-label="Show only one kind of thing"></span>
+  <button type="button" id="steps" aria-pressed="false" hidden>Show steps</button><span id="stepsnote" hidden></span>
   <input id="q" type="search" placeholder="Search" aria-label="Search the log" autocomplete="off" spellcheck="false">
   <div id="chipbar" hidden>
     <button type="button" id="chip" title="Show everything again"><span class="quiet">Showing:</span><span id="chip-ic"></span><span class="nm" id="chip-name"></span><span class="x">✕ show everything</span></button>
@@ -460,7 +469,7 @@ function whyUnreadable(o) {
 function blankLine() {
   return { time: null, thing: '', thingId: '', kind: '', state: '', level: 'info', who: '', where: '', message: '', detail: '', linkText: '', href: '',
     step: null, startedAt: null, startRaw: '', neverFinished: false,
-    needsYou: false, stuck: false, resolves: false, action: '', todo: '', waiting: '', openKey: '', thread: '', resolvesThreads: [], extras: [], raw: '' };
+    needsYou: false, stuck: false, resolves: false, headline: false, hasHeadline: false, action: '', todo: '', waiting: '', openKey: '', thread: '', resolvesThreads: [], extras: [], raw: '' };
 }
 
 // Today's shape: time, thing, thing_kind, thing_id, state, level,
@@ -491,6 +500,7 @@ function readToday(o, prevTime, raw) {
   if (closing && tookMs !== null) l.extras.push([HOW_LONG, 'took ' + duration(tookMs / 1000) + (usualMs !== null ? ' (usually ' + duration(usualMs / 1000) + (usualFrom ? ', going by ' + usualFrom : '') + ')' : '')]);
   if (kind === 'started' || closing) l.step = { kind: closing ? 'closing' : 'started', runId: str(o.run_id).trim(), ruleId: str(o.rule_id).trim().toLowerCase(), used: false };
   l.linkText = str(o.link).trim(); l.href = safeHref(l.linkText);
+  l.hasHeadline = o.headline !== undefined; l.headline = o.headline === true;
   l.needsYou = o.needs_you === true; l.stuck = l.needsYou && o.stuck === true; l.resolves = o.resolves === true;
   l.action = readAction(o.action); l.todo = str(o.todo).trim(); l.waiting = str(o.waiting).trim();
   l.openKey = l.thingId;
@@ -929,7 +939,15 @@ setInterval(function () { if (mode === 'live') updateCaption(); }, 1000);
 
 /* ---------- rows ---------- */
 
+// When a log marks its real outcomes with "headline", the other steps are tucked away unless asked for.
+var anyHeadline = false, showSteps = false;
+var STEPS_KEY = 'logviewer.showsteps';
+try { showSteps = window.localStorage.getItem(STEPS_KEY) === '1'; } catch (e) { showSteps = false; }
+function isStep(l) {
+  return !(l.headline || l.level === 'warning' || l.level === 'blocker' || l.needsYou || l.neverFinished || l.bad);
+}
 function matches(l) {
+  if (anyHeadline && !showSteps && filters.thing === null && isStep(l)) return false;
   if (filters.show === 'you' ? !l.open : (filters.show && l.level !== filters.show)) return false;
   if (filters.kind !== null && l.kind !== filters.kind) return false;
   if (filters.thing !== null && l.thingId !== filters.thing) return false;
@@ -937,6 +955,23 @@ function matches(l) {
   return true;
 }
 
+// A picture's image address: a web address as it is, or a Windows path through the local server. Otherwise none.
+function imageSrc(l) {
+  if (l.kind !== 'picture' || !/\.(png|jpe?g|webp|gif)$/i.test(l.linkText)) return '';
+  if (/^https?:\/\//i.test(l.linkText)) return l.href;
+  if (LIVE && /^[a-z]:[\\\/]/i.test(l.linkText)) return '/image?path=' + encodeURIComponent(l.linkText);
+  return '';
+}
+function thumb(l, big) {
+  var src = imageSrc(l);
+  if (!src) return null;
+  var a = opener(src, 'pic' + (big ? ' big' : ''), ''), img = el('img');
+  img.loading = 'lazy'; img.alt = ''; img.src = src;
+  img.addEventListener('error', function () { if (a.parentNode) a.parentNode.removeChild(a); });
+  a.setAttribute('aria-label', 'Open the picture of ' + l.thing);
+  a.appendChild(img);
+  return a;
+}
 function linkTo(l) {
   var a = opener(l.href, '', linkWords(l.linkText));
   a.title = l.linkText;
@@ -970,6 +1005,8 @@ function factsFor(l) {
 // At the top of the opened detail: "Open" when the thing has something to open, and "Show its history" for all of its lines.
 function buildMore(group) {
   var more = el('div', 'more'), last = lines[group[group.length - 1]];
+  var big = last.bad ? null : thumb(last, true);
+  if (big) more.appendChild(big);
   if (!last.bad) {
     var acts = el('div', 'acts'), href = hrefFor(last);
     if (href) acts.appendChild(opener(href, '', 'Open'));
@@ -1023,6 +1060,8 @@ function buildRow(group) {
     x.title = group.length + ' times in a row';
     state.appendChild(x);
   }
+  var small = l.bad ? null : thumb(l, false);
+  if (small) state.appendChild(small);
   line.appendChild(state);
   var chev = el('button', 'chev', '›');
   chev.type = 'button';
@@ -1044,7 +1083,7 @@ function groupOf(k) {
 }
 rowsEl.addEventListener('click', function (ev) {
   if (!ev.target.closest) return;
-  if (ev.target.closest('.thing a')) return;                          // the name is a link: let it open, and leave the row as it is
+  if (ev.target.closest('.thing a') || ev.target.closest('.line .pic')) return;                          // the name is a link: let it open, and leave the row as it is
   var hist = ev.target.closest('.more .hist');
   if (hist) { showThing(hist.getAttribute('data-thing')); return; }   // every line of this thing, in order
   var line = ev.target.closest('.line');
@@ -1074,7 +1113,16 @@ function emptyWords() {
   if (onlyShow && filters.show === 'you') return 'Nothing for you.';
   return 'No lines match. Clear the search, or choose Everything.';
 }
+function syncSteps() {
+  var b = $('steps'), n = $('stepsnote'), hidden = 0;
+  b.hidden = !anyHeadline;
+  b.setAttribute('aria-pressed', showSteps ? 'true' : 'false');
+  if (anyHeadline && !showSteps) lines.forEach(function (l) { if (isStep(l)) hidden++; });
+  n.hidden = !(anyHeadline && !showSteps && hidden > 0);
+  n.textContent = hidden + ' ' + (hidden === 1 ? 'step' : 'steps') + ' hidden';
+}
 function render() {
+  syncSteps();
   rowsEl.textContent = '';
   groups = [];
   var prev = null;
@@ -1186,6 +1234,11 @@ $('f-all').addEventListener('click', function () { filters.show = ''; changed();
 $('f-warn').addEventListener('click', function () { filters.show = 'warning'; changed(); });
 $('f-block').addEventListener('click', function () { filters.show = 'blocker'; changed(); });
 $('f-you').addEventListener('click', function () { filters.show = 'you'; changed(); });
+$('steps').addEventListener('click', function () {
+  showSteps = !showSteps;
+  try { window.localStorage.setItem(STEPS_KEY, showSteps ? '1' : '0'); } catch (e) { /* it still works until the page is closed */ }
+  changed();
+});
 $('q').addEventListener('input', function () { filters.q = this.value.trim().toLowerCase(); follow = true; render(); });
 
 /* ---------- showing a log ---------- */
@@ -1203,7 +1256,7 @@ function sinceLastLook(key, count) {
 
 function show(newMode, newLines, name) {
   mode = newMode; fileName = name || ''; openedAt = Date.now();
-  lines = newLines; expanded = {}; follow = true; awayOpen = false;
+  lines = newLines; anyHeadline = lines.some(function (l) { return l.hasHeadline; }); expanded = {}; follow = true; awayOpen = false;
   filters = { show: '', kind: null, thing: null, q: '' };
   sinceIndex = (mode === 'none' || mode === 'live') ? -1 : sinceLastLook(mode === 'file' ? 'file.' + fileName : 'data', lines.length);
   findOpen(); findLinks(); updateKinds(); syncControls(); updateCaption(); renderTodo(); render();
@@ -1288,6 +1341,7 @@ function refreshLive(text) {
     if (l) { keep[l.raw] = true; if (l.startRaw) keep[l.startRaw] = true; }
   });
   lines = parseText(text);
+  anyHeadline = lines.some(function (l) { return l.hasHeadline; });
   expanded = {};
   lines.forEach(function (l, i) { if (keep[l.raw] || (l.startRaw && keep[l.startRaw])) expanded[i] = true; });
   if (!liveSeenOnce) { liveSeenOnce = true; sinceIndex = sinceLastLook('live', lines.length); }
