@@ -46,6 +46,7 @@ button { background: none; border: 0; padding: 0; text-align: left; cursor: poin
 #top { flex: none; padding: .9rem var(--pad) 0; position: relative; }
 h1 { font-size: 1rem; font-weight: 600; margin: 0; padding-right: 3rem; }
 #caption { margin: 0; color: var(--quiet); font-size: .87rem; padding-right: 3rem; }
+#livenote { margin: .15rem 0 0; color: var(--quiet); font-size: .87rem; padding-right: 3rem; }
 #menubtn {
   position: absolute; top: .6rem; right: calc(var(--pad) - .5rem);
   width: 2.2rem; height: 2.2rem; text-align: center; color: var(--quiet); border-radius: 6px; font-size: 1.2rem; line-height: 1;
@@ -200,6 +201,7 @@ a.td-main:hover .td-name { text-decoration: underline; text-underline-offset: 3p
 <header id="top">
   <h1>Log viewer</h1>
   <p id="caption"></p>
+  <p id="livenote" class="note-live" hidden></p>
   <button id="menubtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="menu" aria-label="More: open a log file" title="More">⋯</button>
   <div id="menu" role="menu" hidden>
     <button type="button" role="menuitem" id="m-open">Open a log file</button>
@@ -238,7 +240,7 @@ a.td-main:hover .td-name { text-decoration: underline; text-underline-offset: 3p
 </main>
 <div id="tip" aria-hidden="true" hidden></div>
 
-<!-- The content lives outside this page. This file only sets window.LOG_LINES. -->
+<!-- The content lives outside this page. (When served by serve.ps1 the page follows the real log instead.) This file only sets window.LOG_LINES. -->
 <script src="data/real-log.js"></script>
 <script>
 (function () {
@@ -380,6 +382,7 @@ var fileName = '';
 var openedAt = Date.now();
 var follow = true;
 var expanded = {};
+var liveReadAt = null;   // when the followed log was last read (live mode only)
 var sinceIndex = -1;     // lines from this index on are new since the last visit (-1: none)
 var filters = { show: '', kind: null, thing: null, q: '' };   // show: '' (everything), 'warning', 'blocker' or 'you'
 var openList = [];       // what is still waiting on you
@@ -456,7 +459,7 @@ function whyUnreadable(o) {
 
 function blankLine() {
   return { time: null, thing: '', thingId: '', kind: '', state: '', level: 'info', who: '', where: '', message: '', detail: '', linkText: '', href: '',
-    step: null, startedAt: null, neverFinished: false,
+    step: null, startedAt: null, startRaw: '', neverFinished: false,
     needsYou: false, stuck: false, resolves: false, action: '', todo: '', waiting: '', openKey: '', thread: '', resolvesThreads: [], extras: [], raw: '' };
 }
 
@@ -553,7 +556,7 @@ function joinSteps(list) {
     var j = closingFor(list, i);
     if (j >= 0) {
       var end = list[j], at = 0;
-      end.step.used = true; end.startedAt = l.time; gone[i] = true;
+      end.step.used = true; end.startedAt = l.time; end.startRaw = l.raw; gone[i] = true;
       if (l.time !== null) {
         while (at < end.extras.length && end.extras[at][0] !== HOW_LONG) at++;
         end.extras.splice(at, 0, [STUCK_WORDS.started, startedWords(l.time, end.time)]);
@@ -900,6 +903,10 @@ window.addEventListener('hashchange', function () { var t = tabFromHash(); if (t
 function updateCaption() {
   var c = $('caption');
   if (mode === 'none') { c.textContent = 'No log is loaded.'; return; }
+  if (mode === 'live') {
+    c.textContent = liveReadAt === null ? 'Looking for your log.' : 'Following your log. Last read ' + agoWords(liveReadAt) + '.';
+    return;
+  }
   if (mode === 'file') {
     var s = Math.round((Date.now() - openedAt) / 1000), bad = 0;
     lines.forEach(function (l) { if (l.bad) bad++; });
@@ -918,6 +925,7 @@ function updateCaption() {
   c.textContent = 'The log' + span;
 }
 setInterval(function () { if (mode === 'file') updateCaption(); }, 30000);
+setInterval(function () { if (mode === 'live') updateCaption(); }, 1000);
 
 /* ---------- rows ---------- */
 
@@ -1098,7 +1106,7 @@ function render() {
   }
   rowsEl.appendChild(frag);
   if (mode === 'none') rowsEl.appendChild(el('div', 'note', 'There is no log to show. The file data/real-log.js is missing or could not be read. To look at a log anyway, choose "Open a log file" from the ⋯ menu, or drop the file onto this window.'));
-  else if (!lines.length) rowsEl.appendChild(el('div', 'note', 'The log is empty.'));
+  else if (!lines.length && !(mode === 'live' && liveReadAt === null)) rowsEl.appendChild(el('div', 'note', 'The log is empty.'));
   else if (!groups.length) rowsEl.appendChild(el('div', 'note', emptyWords()));
   if (follow) toBottom();
   updateJump();
@@ -1197,7 +1205,7 @@ function show(newMode, newLines, name) {
   mode = newMode; fileName = name || ''; openedAt = Date.now();
   lines = newLines; expanded = {}; follow = true; awayOpen = false;
   filters = { show: '', kind: null, thing: null, q: '' };
-  sinceIndex = mode === 'none' ? -1 : sinceLastLook(mode === 'file' ? 'file.' + fileName : 'data', lines.length);
+  sinceIndex = (mode === 'none' || mode === 'live') ? -1 : sinceLastLook(mode === 'file' ? 'file.' + fileName : 'data', lines.length);
   findOpen(); findLinks(); updateKinds(); syncControls(); updateCaption(); renderTodo(); render();
 }
 // The content is not part of this page. data/real-log.js hands over the raw lines of the log, one piece of text per line.
@@ -1256,9 +1264,66 @@ $('m-open').addEventListener('click', function () { setMenu(false, true); $('fil
 
 /* ---------- go ---------- */
 
+/* ---------- following the real log (only when served from this computer by serve.ps1) ---------- */
+
+var LIVE = false;
+try { LIVE = /^https?:$/.test(window.location.protocol) && /^(127\.0\.0\.1|localhost|\[::1\])$/.test(window.location.hostname); } catch (e) { LIVE = false; }
+var LIVE_URL = '/live/events.jsonl', LIVE_EVERY_MS = 3000;
+var liveText = null, liveBusy = false, liveSeenOnce = false;
+function agoWords(ms) {
+  var s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  return s < 5 ? 'just now' : duration(s) + ' ago';
+}
+function liveNote(words) {
+  var n = $('livenote');
+  n.textContent = words || '';
+  n.hidden = !words;
+}
+// New text for the same log: keep the reader where they were (scroll, opened rows, tab, filters, follow-newest).
+function refreshLive(text) {
+  var keep = {}, todoEl = $('view-todo'), todoTop = todoEl.scrollTop, logTop = logEl.scrollTop;
+  Object.keys(expanded).forEach(function (k) {
+    var l = lines[+k];
+    if (l) { keep[l.raw] = true; if (l.startRaw) keep[l.startRaw] = true; }
+  });
+  lines = parseText(text);
+  expanded = {};
+  lines.forEach(function (l, i) { if (keep[l.raw] || (l.startRaw && keep[l.startRaw])) expanded[i] = true; });
+  if (!liveSeenOnce) { liveSeenOnce = true; sinceIndex = sinceLastLook('live', lines.length); }
+  findOpen(); findLinks(); updateKinds(); syncControls(); renderTodo(); render();
+  if (!follow) logEl.scrollTop = logTop;
+  todoEl.scrollTop = todoTop;
+}
+function liveFailed() {
+  liveNote("Can't find your log yet. Looking in C:\\Projects\\life-sim-log.");
+  updateCaption();
+}
+function pollLive() {
+  if (mode !== 'live' || liveBusy) return;
+  liveBusy = true;
+  fetch(LIVE_URL, { cache: 'no-store' }).then(function (r) {
+    if (!r.ok) throw new Error('not found');
+    return r.text();
+  }).then(function (text) {
+    liveBusy = false;
+    if (mode !== 'live') return;           // a file was opened by hand meanwhile: leave it alone
+    liveReadAt = Date.now();
+    liveNote('');
+    if (text !== liveText || !liveSeenOnce) { liveText = text; refreshLive(text); }
+    updateCaption();
+  }).catch(function () {
+    liveBusy = false;
+    if (mode === 'live') liveFailed();
+  });
+}
+
 loadAway();
 setTab(firstTab(), false);
-showData();
+if (LIVE) {
+  show('live', []);
+  pollLive();
+  setInterval(pollLive, LIVE_EVERY_MS);
+} else showData();
 })();
 </script>
 </body>

@@ -1,5 +1,17 @@
 # Log viewer
 
+## Run it on your laptop
+
+1. Keep this whole folder on your laptop, anywhere you like (for example `C:\Projects\velvet-overlay`).
+2. Double-click `start-log-viewer.cmd`. Nothing needs installing.
+3. A black window opens and your browser opens the viewer. The window says where the viewer is, which log file it follows, and "Close this window to stop the log viewer."
+4. The viewer follows your real log as it grows. It looks again every 3 seconds, and the line at the top says when it last read the log. New lines appear by themselves, and the place you were reading stays put.
+5. To stop it, close the black window. (Ctrl+C in it works too.)
+
+Which file it follows: `C:\Projects\life-sim-log\events.jsonl`. If that is not there, it tries the old home, `C:\Projects\life-sim\tools\whats-running\events.jsonl`. If you set `WHATS_RUNNING_EVENTS_FILE` to a file, it follows that one instead. If it cannot find a log yet, the viewer says "Can't find your log yet" and keeps looking. It only reads the log; it never changes it, and it writes nothing anywhere.
+
+The viewer is only reachable from your own laptop, not from the network.
+
 ## The goal
 
 One always-open window where Crimson can see what has happened to the work their AI chats produce, and what is waiting for them, by recognising it and not by reading it.
@@ -37,7 +49,7 @@ The window remembers which tab you were on.
 
 Kept from version 2: day headings, the newest line at the bottom with "Jump to newest", repeats folded into one row marked ×2, a line that cannot be read shown as a warning and never dropped, and a layout that works in a narrow window.
 
-## How to open it
+## How to open it without following the real log
 
 Double-click `index.html`. It needs no install and no internet.
 
