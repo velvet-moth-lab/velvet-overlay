@@ -2,37 +2,48 @@
 
 ## The goal
 
-Many AI chats work on the game at once, and automations act on them. The goal is one always-open window that shows what they are all doing and what needs you, without being a lot to look at.
+One always-open window where Crimson can see what has happened to the work their AI chats produce, and what is waiting for them, by recognising it and not by reading it.
 
-## What changed in version 2, and why
+## What is tried in version 3, and why
 
-Crimson tried version 1 and said it was "a lot to look at", and that "the busier it is, the harder it is for me to read". Version 2 is the calmer one.
+Version 2 showed who did what, in words. After using it, Crimson said "maybe I don't care who did something", and that the viewer is "for all the binary things that have happened: Did something get created or not? Did something get pushed to GitHub or not?" So version 3 is built around pieces of work, not around chats. All of this is a try, not a settled design.
 
-- **Three columns with headers: Time, Who, What happened.** Version 1 had no headers, so each column had to be guessed.
-- **The line is built by code, not written as a sentence.** Who is a name. What happened is a verb and a target, such as "asked Save setup". This is so it reads like a log, not like an agent describing a log. The list of verbs is one table near the top of the script in `index.html`.
-- **The message is one click away.** Click a line (or press Enter on it) to see the detail, where it happened, and the link.
-- **Ordinary lines carry no label.** Only trouble is labelled: WARNING in yellow, BLOCKER in red. A line that says something failed or was held is never shown as ordinary.
-- **"Waiting on you" sits at the top.** One sentence, then a short list of what is still open. Click an item to go to its line. This replaces the strip of chat chips, which was hard to take in.
-- **Lines that repeat are folded into one**, marked ×2, ×3 and so on. Open it to see each one.
-- **Three filters only:** Everything, Warnings or Blockers; a Who list; and a search box.
-- **Your own messages are left out.** Lines whose Who is Crimson are not shown as rows, but an answer from you still clears its item from "Waiting on you". The name is one setting, `OWNER`, near the top of the script in `index.html`.
-- **It shows real events, not made-up ones.** The page opens on two real days, rebuilt from GitHub and from chat messages. Nothing is replayed.
-- **The test controls are out of the way.** The "⋯" in the corner holds "Open a log file", "Show the made-up sample (version 1 test)" and "Show the real two days".
+- **A line is a thing and what happened to it.** Time, a small icon for the kind of thing, its name, and one to three words such as "recorded", "on GitHub" or "rewritten". There is no Who column. Who did it is one click away, in the detail.
+- **Five kinds, one icon each:** recording, page, picture, tool, question. Anything else gets a plain dot.
+- **A thing's lines are linked.** Click a name to see only that thing's lines, in order. A chip above the log says what is showing and takes you back.
+- **Only trouble has colour.** A step that happened carries no mark. A step that failed is yellow with a cross, such as "✗ title failed". A blocker is red with the word BLOCKER.
+- **"For you" at the top.** A short list of what is waiting for review: a marker, an icon and a name, with no count, no clock and no colour. A solid square means something is stuck until you look. A hollow circle means whenever you have time. The same marker sits at the left edge of that line in the log.
+- **Four filters in one switch:** Everything, Warnings, Blockers, For you. Beside it, a row of the kind icons to show one kind, and a search box.
+- **The detail is a small table:** Who, Where, Detail, Link. Empty ones are left out.
+- **The content is out of the system.** The page holds no log. It loads one from the `data` folder.
 
-Kept from version 1: the newest line is at the bottom and the view follows it until you scroll up, then "Jump to newest" appears. A line that cannot be read is shown as a WARNING, never dropped. It still works in a narrow window.
+Kept from version 2: day headings, the newest line at the bottom with "Jump to newest", repeats folded into one row marked ×2, a line that cannot be read shown as a warning and never dropped, and a layout that works in a narrow window.
 
 ## How to open it
 
-Double-click `index.html`. It needs nothing else: no install, no internet.
+Double-click `index.html`. It needs no install and no internet.
 
-To look at another log, choose "Open a log file" from the "⋯" menu, or drop the file onto the window. A file opened this way is read once; it does not update by itself yet.
+To look at another log, choose "Open a log file" from the "⋯" menu, or drop the file onto the window. A file opened this way is read once.
 
-## The files
+## The folders
 
-- `index.html`: the whole viewer, with the real two days and the old made-up sample built in.
-- `real-log.jsonl`: the real two days as a separate file. 36 lines come from GitHub history and 36 from chat messages.
-- `sample-log.jsonl` and `planted-faults.md`: the made-up evening and its answer key. **These belong to the version 1 test.** The answer key describes version 1's screen, so parts of it no longer match.
-- `docs/the-log.md`: a copy of the design page.
+- `index.html` is the system: the whole viewer, with no content in it.
+- `data/` is the content.
+  - `data/real-log.jsonl` is the log itself, and the one to edit. It holds 56 real lines about 28 things, rebuilt from GitHub history, questions asked in chats, and one screen recording.
+  - `data/real-log.js` is a copy of it that the page can load straight from disk. It is made by a script; do not edit it by hand.
+  - `data/make-js.mjs` is that script.
+- `samples/version-1/` is the old made-up test: a made-up evening and its answer key. The answer key describes version 1's screen.
+- `docs/the-log.md` is a copy of the design page.
+
+## After changing the log
+
+Run this from the project folder (it needs Node, nothing else):
+
+```
+node data/make-js.mjs
+```
+
+It rewrites `data/real-log.js` from `data/real-log.jsonl`. Then reload the page.
 
 ## The line shape
 
@@ -41,35 +52,30 @@ The log is a text file with one line per event. Each line is one JSON object.
 | Field | What it holds |
 | --- | --- |
 | `time` | when it happened, as an ISO timestamp. The viewer shows it in your own time zone |
-| `actor` | who did it. Shown under Who |
-| `verb` | what they did, from the list below |
-| `target` | what or whom they did it to. Shown after the verb |
-| `where` | where it happened, such as "GitHub: velvet-galaxy". Shown when you click |
-| `level` | `"info"`, `"warning"` or `"blocker"` |
-| `detail` | the message or note behind the line. Shown when you click. May be empty |
-| `link` | a web address or a full file path. Only those can be clicked; anything else is shown as plain text |
-| `kind` | what sort of event it is, such as `"chat"` or `"save"`. Not shown yet |
+| `thing` | the thing's name, as a person would say it |
+| `thing_kind` | `recording`, `page`, `picture`, `tool` or `question` |
+| `thing_id` | a short name that never changes. Lines with the same one are linked |
+| `state` | what happened, in one to three words |
+| `level` | `info`, `warning` (it failed) or `blocker` |
 
 Optional extras:
 
 | Field | What it holds |
 | --- | --- |
-| `reason` | a few words on why something failed or was held. Shown on the line after a colon |
-| `needs_you` | `true` when the line is waiting on you. It stays under "Waiting on you" until it is resolved |
-| `thread` | a short name that ties a question to its answer |
-| `resolves` | `true` when this line closes the open item with the same `thread` |
-| `resolves_thread` | the name of a *different* thread this line closes. Used when a new question replaces an old one |
-
-The verbs: asked, answered, messaged, started, handed back, saved, landed, merged, fixed, recorded, allowed, failed, held, released. Any other verb is shown as written.
-
-A blocker stays under "Waiting on you" until a later line says `released` for the same thread or the same target.
+| `who` | who did it. Shown only in the detail |
+| `where` | where it happened, such as "GitHub: velvet-galaxy" |
+| `detail` | the note behind the line |
+| `link` | a web address or a full file path. Only those can be clicked |
+| `needs_you` | `true` when the line is waiting on you. It stays under "For you" until it is resolved |
+| `stuck` | `true` when something else cannot move until you look. Only used with `needs_you` |
+| `resolves` | `true` when this line closes the open "For you" item with the same `thing_id` |
 
 An example:
 
 ```json
-{"time":"2026-12-09T23:20:00Z","actor":"Live view","verb":"asked","target":"Crimson","where":"Claude project","level":"info","detail":"Review the page called The log.","link":"","kind":"chat","needs_you":true,"thread":"q5"}
+{"time":"2026-12-09T22:57:33Z","thing":"Oh I am doing my record","thing_kind":"recording","thing_id":"rec-2026-12-09_17-55-54","state":"title failed","level":"warning","detail":"The recorder could not give this recording a title, so it kept your first words."}
 ```
 
 ## Older log files still open
 
-The viewer still reads the two shapes version 1 read: its own first shape (the made-up sample is written in it), and the what's-running shape described in `tools/whats-running/README.md` in the game's repository. For those, the viewer works out Who and What from the fields, and the old sentence moves into the detail.
+A file in an older shape can still be opened: version 2's (actor and verb), version 1's (the made-up sample), and the what's-running shape from the game's repository. The viewer does its best: the thing is the chat or whatever was acted on, the kind is unknown so it gets the plain dot, and the state comes from the verb or the old status.
