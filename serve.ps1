@@ -172,6 +172,17 @@ function Handle-Request($context) {
 
     if ($path -eq '/image') {
         # A picture from the games folder, for the thumbnails. Only pictures, only under C:\Projects\, only if it exists.
+        # Other websites must not be able to probe which pictures exist: refuse cross-site asks.
+        $fetchSite = [string]$request.Headers['Sec-Fetch-Site']
+        if ($fetchSite -and $fetchSite -ne 'same-origin' -and $fetchSite -ne 'none') {
+            Send-Text $context 403 'Not available.' $headOnly
+            return
+        }
+        $originHeader = [string]$request.Headers['Origin']
+        if ($originHeader -and $originHeader -ne "http://127.0.0.1:$port" -and $originHeader -ne "http://localhost:$port") {
+            Send-Text $context 403 'Not available.' $headOnly
+            return
+        }
         $wanted = $request.QueryString['path']
         $imageTypes = @{ '.png' = 'image/png'; '.jpg' = 'image/jpeg'; '.jpeg' = 'image/jpeg'; '.webp' = 'image/webp'; '.gif' = 'image/gif' }
         $imageFull = $null
@@ -195,6 +206,24 @@ function Handle-Request($context) {
             Send-Text $context 404 'That picture is not there.' $headOnly
             return
         }
+        # No junctions or symlinks: the file and every folder from C:\Projects down to it must be plain.
+        $linked = $false
+        try {
+            $p = $imageFull
+            while ($p.Length -gt 'C:\Projects'.Length -and $p.StartsWith('C:\Projects\', [System.StringComparison]::OrdinalIgnoreCase)) {
+                if (((Get-Item -LiteralPath $p -Force).Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { $linked = $true; break }
+                $p = [System.IO.Path]::GetDirectoryName($p)
+                if ($null -eq $p) { break }
+            }
+        } catch { $linked = $true }
+        if ($linked) {
+            Send-Text $context 403 'Not available.' $headOnly
+            return
+        }
+        if ((New-Object System.IO.FileInfo($imageFull)).Length -gt 20MB) {
+            Send-Text $context 413 'That picture is too large.' $headOnly
+            return
+        }
         try {
             $imageBytes = Read-RawBytes $imageFull
         } catch {
@@ -204,7 +233,7 @@ function Handle-Request($context) {
         $response = $context.Response
         $response.StatusCode = 200
         $response.ContentType = $imageTypes[$imageExt]
-        $response.Headers.Set('Cache-Control', 'max-age=3600')
+        $response.Headers.Set('Cache-Control', 'no-store')
         $response.Headers.Set('X-Content-Type-Options', 'nosniff')
         $response.ContentLength64 = $imageBytes.Length
         if (-not $headOnly) { $response.OutputStream.Write($imageBytes, 0, $imageBytes.Length) }

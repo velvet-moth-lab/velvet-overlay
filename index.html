@@ -500,7 +500,7 @@ function readToday(o, prevTime, raw) {
   if (closing && tookMs !== null) l.extras.push([HOW_LONG, 'took ' + duration(tookMs / 1000) + (usualMs !== null ? ' (usually ' + duration(usualMs / 1000) + (usualFrom ? ', going by ' + usualFrom : '') + ')' : '')]);
   if (kind === 'started' || closing) l.step = { kind: closing ? 'closing' : 'started', runId: str(o.run_id).trim(), ruleId: str(o.rule_id).trim().toLowerCase(), used: false };
   l.linkText = str(o.link).trim(); l.href = safeHref(l.linkText);
-  l.hasHeadline = o.headline !== undefined; l.headline = o.headline === true;
+  l.hasHeadline = o.headline === true; l.headline = o.headline === true;
   l.needsYou = o.needs_you === true; l.stuck = l.needsYou && o.stuck === true; l.resolves = o.resolves === true;
   l.action = readAction(o.action); l.todo = str(o.todo).trim(); l.waiting = str(o.waiting).trim();
   l.openKey = l.thingId;
@@ -944,10 +944,10 @@ var anyHeadline = false, showSteps = false;
 var STEPS_KEY = 'logviewer.showsteps';
 try { showSteps = window.localStorage.getItem(STEPS_KEY) === '1'; } catch (e) { showSteps = false; }
 function isStep(l) {
-  return !(l.headline || l.level === 'warning' || l.level === 'blocker' || l.needsYou || l.neverFinished || l.bad);
+  return !(l.headline || l.level === 'warning' || l.level === 'blocker' || l.needsYou || l.open || !!l.todo || l.neverFinished || l.bad);
 }
 function matches(l) {
-  if (anyHeadline && !showSteps && filters.thing === null && isStep(l)) return false;
+  if (anyHeadline && !showSteps && !filters.q && filters.thing === null && isStep(l)) return false;
   if (filters.show === 'you' ? !l.open : (filters.show && l.level !== filters.show)) return false;
   if (filters.kind !== null && l.kind !== filters.kind) return false;
   if (filters.thing !== null && l.thingId !== filters.thing) return false;
@@ -955,10 +955,9 @@ function matches(l) {
   return true;
 }
 
-// A picture's image address: a web address as it is, or a Windows path through the local server. Otherwise none.
+// A picture's image address: only a local Windows path, through the local server. Web addresses never get a thumbnail.
 function imageSrc(l) {
   if (l.kind !== 'picture' || !/\.(png|jpe?g|webp|gif)$/i.test(l.linkText)) return '';
-  if (/^https?:\/\//i.test(l.linkText)) return l.href;
   if (LIVE && /^[a-z]:[\\\/]/i.test(l.linkText)) return '/image?path=' + encodeURIComponent(l.linkText);
   return '';
 }
@@ -1117,8 +1116,8 @@ function syncSteps() {
   var b = $('steps'), n = $('stepsnote'), hidden = 0;
   b.hidden = !anyHeadline;
   b.setAttribute('aria-pressed', showSteps ? 'true' : 'false');
-  if (anyHeadline && !showSteps) lines.forEach(function (l) { if (isStep(l)) hidden++; });
-  n.hidden = !(anyHeadline && !showSteps && hidden > 0);
+  if (anyHeadline && !showSteps && !filters.q) lines.forEach(function (l) { if (isStep(l)) hidden++; });
+  n.hidden = !(anyHeadline && !showSteps && !filters.q && hidden > 0);
   n.textContent = hidden + ' ' + (hidden === 1 ? 'step' : 'steps') + ' hidden';
 }
 function render() {
