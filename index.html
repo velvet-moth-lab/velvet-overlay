@@ -148,7 +148,8 @@ select:hover, #q:hover { border-color: var(--edge); }
 <div id="filters">
   <span class="switch" role="group" aria-label="Which lines to show">
     <button type="button" id="f-all" aria-pressed="true">Everything</button>
-    <button type="button" id="f-loud" aria-pressed="false">Only warnings and blockers</button>
+    <button type="button" id="f-warn" aria-pressed="false">Warnings</button>
+    <button type="button" id="f-block" aria-pressed="false">Blockers</button>
   </span>
   <label><span class="sr">Who</span><select id="fwho"></select></label>
   <input id="q" type="search" placeholder="Search" aria-label="Search the log" autocomplete="off" spellcheck="false">
@@ -163,17 +164,17 @@ select:hover, #q:hover { border-color: var(--edge); }
 </div>
 
 <script type="text/plain" id="real-log">
-{"time":"2026-12-07T20:17:56-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the new ideas page","where":"GitHub: velvet-galaxy","level":"info","detail":"Ideas page: one inbox for the designer's game ideas","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/bc3a371aa4e6189496ad0da62a14a104811f2491","kind":"save"}
-{"time":"2026-12-07T20:22:38-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the wiki builder and the harness page","where":"GitHub: velvet-galaxy","level":"info","detail":"Wiki: \"Ideas waiting\" boxes, new-idea count on the home page, wide tables as cards on a phone","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/1dff7072d77d6dcd0bb0653d95b9172e3ed90dcf","kind":"save"}
-{"time":"2026-12-07T20:23:06-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the ideas page","where":"GitHub: velvet-galaxy","level":"info","detail":"Ideas page: link Owning things to World layers and Things","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/72787be25d6c3f1719a096a31097c7369597caeb","kind":"save"}
-{"time":"2026-12-07T20:38:41-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the new vision page and 5 phone pictures","where":"GitHub: velvet-galaxy","level":"info","detail":"Vision page: what the game is, the razor every feature is checked against","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/e0b6d36ed5005b9ef4a8665770386b6c372449a4","kind":"save"}
-{"time":"2026-12-07T20:47:03-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the vision page and 7 phone pictures","where":"GitHub: velvet-galaxy","level":"info","detail":"Vision page v2: the four feelings, GTA confirmed, settings as modes","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/f872f17b08a4eebf9887f6f4095b376bdefdfbe2","kind":"save"}
-{"time":"2026-12-07T20:48:21-05:00","actor":"Laptop (main copy)","verb":"saved","target":"4 research pages","where":"GitHub: velvet-galaxy","level":"info","detail":"Research pages on The Sims, RimWorld, GTA and Steal an Egg","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/2d7ebf7a23a20419bda8fa4a0ba8856a6d0c138d","kind":"save"}
-{"time":"2026-12-07T21:11:12-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the new overview page, replacing the vision page","where":"GitHub: velvet-galaxy","level":"info","detail":"Overview page: Project Velvet Moth pitch replaces the vision page","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/306ed8831da6094750d51da3c411b28190ffbc1f","kind":"save"}
-{"time":"2026-12-07T21:28:41-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the research pages and the designer perspective page","where":"GitHub: velvet-galaxy","level":"info","detail":"Research: split each game page into facts and drama engine lessons","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/53a3856a87905a863ff87af362d70e37c058696b","kind":"save"}
-{"time":"2026-12-07T22:28:48-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the concept picture tools and the first Crimson pictures","where":"GitHub: velvet-galaxy","level":"info","detail":"Concept pictures: paintover tool, send banner, log, first Crimson round","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/d87ab8505609b6a6f03e1afb6e0b87fcc1b3e3d8","kind":"save"}
-{"time":"2026-12-08T18:41:30-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the rules file, 3 pages and the proposals from the laptop","where":"GitHub: velvet-galaxy","level":"info","detail":"Save the laptop's newer pages, proposals and concept pictures","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/b692f0785a8394f7ab680cdaba06c15ae4fdaa6d","kind":"save"}
-{"time":"2026-12-08T20:23:50-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the rules file","where":"GitHub: velvet-galaxy","level":"info","detail":"Rules: a panel is separate helper agents given only the goal and the proposal","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/781b8bafcace32d4a00d77f0c8d84299bf5d753f","kind":"save"}
+{"time":"2026-12-07T20:17:56-05:00","actor":"Your laptop","verb":"saved","target":"the new ideas page","where":"GitHub: velvet-galaxy","level":"info","detail":"Ideas page: one inbox for the designer's game ideas","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/bc3a371aa4e6189496ad0da62a14a104811f2491","kind":"save"}
+{"time":"2026-12-07T20:22:38-05:00","actor":"Your laptop","verb":"saved","target":"the wiki builder and the harness page","where":"GitHub: velvet-galaxy","level":"info","detail":"Wiki: \"Ideas waiting\" boxes, new-idea count on the home page, wide tables as cards on a phone","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/1dff7072d77d6dcd0bb0653d95b9172e3ed90dcf","kind":"save"}
+{"time":"2026-12-07T20:23:06-05:00","actor":"Your laptop","verb":"saved","target":"the ideas page","where":"GitHub: velvet-galaxy","level":"info","detail":"Ideas page: link Owning things to World layers and Things","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/72787be25d6c3f1719a096a31097c7369597caeb","kind":"save"}
+{"time":"2026-12-07T20:38:41-05:00","actor":"Your laptop","verb":"saved","target":"the new vision page and 5 phone pictures","where":"GitHub: velvet-galaxy","level":"info","detail":"Vision page: what the game is, the razor every feature is checked against","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/e0b6d36ed5005b9ef4a8665770386b6c372449a4","kind":"save"}
+{"time":"2026-12-07T20:47:03-05:00","actor":"Your laptop","verb":"saved","target":"the vision page and 7 phone pictures","where":"GitHub: velvet-galaxy","level":"info","detail":"Vision page v2: the four feelings, GTA confirmed, settings as modes","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/f872f17b08a4eebf9887f6f4095b376bdefdfbe2","kind":"save"}
+{"time":"2026-12-07T20:48:21-05:00","actor":"Your laptop","verb":"saved","target":"4 research pages","where":"GitHub: velvet-galaxy","level":"info","detail":"Research pages on The Sims, RimWorld, GTA and Steal an Egg","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/2d7ebf7a23a20419bda8fa4a0ba8856a6d0c138d","kind":"save"}
+{"time":"2026-12-07T21:11:12-05:00","actor":"Your laptop","verb":"saved","target":"the new overview page, replacing the vision page","where":"GitHub: velvet-galaxy","level":"info","detail":"Overview page: Project Velvet Moth pitch replaces the vision page","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/306ed8831da6094750d51da3c411b28190ffbc1f","kind":"save"}
+{"time":"2026-12-07T21:28:41-05:00","actor":"Your laptop","verb":"saved","target":"the research pages and the designer perspective page","where":"GitHub: velvet-galaxy","level":"info","detail":"Research: split each game page into facts and drama engine lessons","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/53a3856a87905a863ff87af362d70e37c058696b","kind":"save"}
+{"time":"2026-12-07T22:28:48-05:00","actor":"Your laptop","verb":"saved","target":"the concept picture tools and the first Crimson pictures","where":"GitHub: velvet-galaxy","level":"info","detail":"Concept pictures: paintover tool, send banner, log, first Crimson round","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/d87ab8505609b6a6f03e1afb6e0b87fcc1b3e3d8","kind":"save"}
+{"time":"2026-12-08T18:41:30-05:00","actor":"Your laptop","verb":"saved","target":"the rules file, 3 pages and the proposals from the laptop","where":"GitHub: velvet-galaxy","level":"info","detail":"Save the laptop's newer pages, proposals and concept pictures","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/b692f0785a8394f7ab680cdaba06c15ae4fdaa6d","kind":"save"}
+{"time":"2026-12-08T20:23:50-05:00","actor":"Your laptop","verb":"saved","target":"the rules file","where":"GitHub: velvet-galaxy","level":"info","detail":"Rules: a panel is separate helper agents given only the goal and the proposal","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/781b8bafcace32d4a00d77f0c8d84299bf5d753f","kind":"save"}
 {"time":"2026-12-09T01:26:03Z","actor":"Main chat","verb":"started","target":"Live view","where":"Claude project","level":"info","detail":"Build a live view of your agents","link":"","kind":"chat"}
 {"time":"2026-12-09T01:26:12Z","actor":"Main chat","verb":"messaged","target":"Live view","where":"Claude project","level":"info","detail":"The visualizer should only draw that log.","link":"","kind":"chat"}
 {"time":"2026-12-09T01:26:18Z","actor":"Save setup","verb":"messaged","target":"Live view","where":"Claude project","level":"info","detail":"The log format is not fixed, so tell me what fields you need and I'll match them.","link":"","kind":"chat"}
@@ -182,20 +183,20 @@ select:hover, #q:hover { border-color: var(--edge); }
 {"time":"2026-12-09T01:27:10Z","actor":"Live view","verb":"messaged","target":"Save setup","where":"Claude project","level":"info","detail":"Here are the log fields I'd need so the view can show trouble.","link":"","kind":"chat"}
 {"time":"2026-12-09T01:27:15Z","actor":"Live view","verb":"asked","target":"Crimson","where":"Claude project","level":"info","detail":"Build the first test version of the live view?","link":"","kind":"chat","needs_you":true,"thread":"q1"}
 {"time":"2026-12-09T01:27:32Z","actor":"Save setup","verb":"answered","target":"Live view","where":"Claude project","level":"info","detail":"Agreed on all the log fields, none are costly.","link":"","kind":"chat"}
-{"time":"2026-12-08T20:28:33-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the flow board mock-up","where":"GitHub: velvet-galaxy","level":"info","detail":"Mock-up: a flow board that shows where each agent is and what stopped it","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/9b401a8be1e778f10614bd837e4fb18029da66c6","kind":"save"}
+{"time":"2026-12-08T20:28:33-05:00","actor":"Your laptop","verb":"saved","target":"the flow board mock-up","where":"GitHub: velvet-galaxy","level":"info","detail":"Mock-up: a flow board that shows where each agent is and what stopped it","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/9b401a8be1e778f10614bd837e4fb18029da66c6","kind":"save"}
 {"time":"2026-12-09T01:28:54Z","actor":"Save setup","verb":"messaged","target":"Live view","where":"Claude project","level":"info","detail":"The mock-up landed.","link":"","kind":"chat"}
 {"time":"2026-12-09T01:43:57Z","actor":"Crimson","verb":"messaged","target":"Live view","where":"Claude project","level":"info","detail":"the whole thing that I want out of a visualizer, like a studio visualizer, is that it's just a log viewer.","link":"","kind":"chat"}
 {"time":"2026-12-09T01:44:10Z","actor":"Live view","verb":"messaged","target":"Save setup","where":"Claude project","level":"info","detail":"Please give every line a level: blocker, warning or info.","link":"","kind":"chat"}
 {"time":"2026-12-09T01:44:26Z","actor":"Save setup","verb":"answered","target":"Live view","where":"Claude project","level":"info","detail":"Added: every log line carries a level.","link":"","kind":"chat"}
 {"time":"2026-12-09T01:53:03Z","actor":"Crimson","verb":"messaged","target":"Live view","where":"Claude project","level":"info","detail":"It could literally just be a text-based log viewer.","link":"","kind":"chat"}
 {"time":"2026-12-09T01:53:20Z","actor":"Live view","verb":"asked","target":"Crimson","where":"Claude project","level":"info","detail":"Build the text-only log viewer as the first version?","link":"","kind":"chat","needs_you":true,"thread":"q2","resolves_thread":"q1"}
-{"time":"2026-12-08T20:54:02-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the \"What's running\" page","where":"GitHub: velvet-galaxy","level":"info","detail":"What's running: a page that scans this PC for installed automation","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/49153f05d1466fc314afd9ffe889aaf7a384334b","kind":"save"}
+{"time":"2026-12-08T20:54:02-05:00","actor":"Your laptop","verb":"saved","target":"the \"What's running\" page","where":"GitHub: velvet-galaxy","level":"info","detail":"What's running: a page that scans this PC for installed automation","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/49153f05d1466fc314afd9ffe889aaf7a384334b","kind":"save"}
 {"time":"2026-12-09T01:56:06Z","actor":"Crimson","verb":"answered","target":"Live view","where":"Claude project","level":"info","detail":"Build it text only","link":"","kind":"chat","thread":"q2","resolves":true}
 {"time":"2026-12-09T01:57:00Z","actor":"Live view","verb":"started","target":"a helper to build the log viewer","where":"Claude project","level":"info","detail":"","link":"","kind":"chat"}
 {"time":"2026-12-09T02:01:09Z","actor":"Crimson","verb":"messaged","target":"Live view","where":"Claude project","level":"info","detail":"I want to see our chat statuses, not just you, but Fable.","link":"","kind":"chat"}
 {"time":"2026-12-09T02:01:20Z","actor":"Main chat","verb":"messaged","target":"Live view","where":"Claude project","level":"info","detail":"I've started a separate thread, Find out why rules aren't automated.","link":"","kind":"chat"}
 {"time":"2026-12-09T02:05:39Z","actor":"Main chat","verb":"messaged","target":"Live view","where":"Claude project","level":"info","detail":"Heartbeats and tripwires must be data-driven.","link":"","kind":"chat"}
-{"time":"2026-12-08T21:12:21-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the \"What's running\" page","where":"GitHub: velvet-galaxy","level":"info","detail":"What's running: quiet log of every run, and watches that keep time from data","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/449b8fb03427663886a8dddd503a9237c0a8c3a7","kind":"save"}
+{"time":"2026-12-08T21:12:21-05:00","actor":"Your laptop","verb":"saved","target":"the \"What's running\" page","where":"GitHub: velvet-galaxy","level":"info","detail":"What's running: quiet log of every run, and watches that keep time from data","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/449b8fb03427663886a8dddd503a9237c0a8c3a7","kind":"save"}
 {"time":"2026-12-09T02:15:08+00:00","actor":"Live view","verb":"saved","target":"the log viewer","where":"GitHub: velvet-overlay","level":"info","detail":"Add the first log viewer: one window showing what the chats and automations are doing","link":"https://github.com/velvet-moth-lab/velvet-overlay/commit/16b00457a583cb985a310748178578c9a23c2da4","kind":"save"}
 {"time":"2026-12-09T02:15:20Z","actor":"Helper","verb":"handed back","target":"to Live view","where":"Claude project","level":"info","detail":"The log viewer is built.","link":"","kind":"chat"}
 {"time":"2026-12-09T02:16:00Z","actor":"Live view","verb":"messaged","target":"Save setup","where":"Claude project","level":"info","detail":"Three additions to the format: link, chat status, Unity log stays out.","link":"","kind":"chat"}
@@ -205,7 +206,7 @@ select:hover, #q:hover { border-color: var(--edge); }
 {"time":"2026-12-09T02:23:51+00:00","actor":"Live view","verb":"saved","target":"the log viewer","where":"GitHub: velvet-overlay","level":"info","detail":"The log viewer can now read the real event log","link":"https://github.com/velvet-moth-lab/velvet-overlay/commit/be600c1cb8a744140311727d6417f0179cad287b","kind":"save"}
 {"time":"2026-12-09T02:24:40Z","actor":"Live view","verb":"messaged","target":"Save setup","where":"Claude project","level":"info","detail":"A few places where your README and script disagree.","link":"","kind":"chat"}
 {"time":"2026-12-09T02:24:45Z","actor":"Save setup","verb":"answered","target":"Live view","where":"Claude project","level":"info","detail":"All seven are being fixed on the PC now.","link":"","kind":"chat"}
-{"time":"2026-12-08T21:29:11-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the \"What's running\" page","where":"GitHub: velvet-galaxy","level":"info","detail":"What's running: make the event log format and the page agree","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/c9812083ba4a0673646873d53297a21d8b455b76","kind":"save"}
+{"time":"2026-12-08T21:29:11-05:00","actor":"Your laptop","verb":"saved","target":"the \"What's running\" page","where":"GitHub: velvet-galaxy","level":"info","detail":"What's running: make the event log format and the page agree","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/c9812083ba4a0673646873d53297a21d8b455b76","kind":"save"}
 {"time":"2026-12-09T02:29:29Z","actor":"Save setup","verb":"messaged","target":"Live view","where":"Claude project","level":"info","detail":"Pushed: velvet-galaxy main, commit c981208.","link":"","kind":"chat"}
 {"time":"2026-12-09T02:33:38+00:00","actor":"Live view","verb":"saved","target":"the log viewer","where":"GitHub: velvet-overlay","level":"info","detail":"The log viewer keeps up with the new what's-running log format","link":"https://github.com/velvet-moth-lab/velvet-overlay/commit/a30d4c817e21d27293af9f5593507789e2660836","kind":"save"}
 {"time":"2026-12-09T03:42:57Z","actor":"Main chat","verb":"messaged","target":"Live view","where":"Claude project","level":"info","detail":"A later-stage ask for the log viewer: one place to see everything waiting on Crimson.","link":"","kind":"chat"}
@@ -224,13 +225,13 @@ select:hover, #q:hover { border-color: var(--edge); }
 {"time":"2026-12-09T04:46:40+00:00","actor":"Claude and ChatGPT","verb":"saved","target":"the Claude and ChatGPT proposal, both versions","where":"GitHub: velvet-galaxy","level":"info","detail":"Keep ChatGPT's revision beside Claude's draft","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/6e76fb52e4d2ae620fe1b98c16a91ab319217b61","kind":"save"}
 {"time":"2026-12-09T04:46:42+00:00","actor":"Learning judgment","verb":"saved","target":"the learning your judgment proposal","where":"GitHub: velvet-galaxy","level":"info","detail":"Stamp status of learning-judgment proposal","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/611515309e6a21f2eae78e3993ce4f0c492876dd","kind":"save"}
 {"time":"2026-12-09T04:46:58+00:00","actor":"Sheets, Story, Unity","verb":"saved","target":"the next steps list","where":"GitHub: velvet-galaxy","level":"info","detail":"Next steps: stamp the low-fidelity engine proposal","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/f7150136eab5899eec1f4762626b1eff1e0e7e38","kind":"save"}
-{"time":"2026-12-08T23:47:01-05:00","actor":"Laptop (main copy)","verb":"saved","target":"the save setup note","where":"GitHub: velvet-galaxy","level":"info","detail":"Save setup: where it stands, 2026-12-08","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/1a34b2f83bd57e20c5cdd058cdd9cea798ca0543","kind":"save"}
+{"time":"2026-12-08T23:47:01-05:00","actor":"Your laptop","verb":"saved","target":"the save setup note","where":"GitHub: velvet-galaxy","level":"info","detail":"Save setup: where it stands, 2026-12-08","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/1a34b2f83bd57e20c5cdd058cdd9cea798ca0543","kind":"save"}
 {"time":"2026-12-08T23:47:15-05:00","actor":"Sheets, Story, Unity","verb":"landed","target":"on the main copy","where":"GitHub: velvet-galaxy","level":"info","detail":"Next steps: stamp the low-fidelity engine proposal (#3)","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/f63d12f2fdbfdb0f77c1ad2289e9eb897a1f7cfe","kind":"save"}
-{"time":"2026-12-09T17:48:07-05:00","actor":"Laptop (main copy)","verb":"merged","target":"the online main copy into the laptop's main copy","where":"GitHub: velvet-galaxy","level":"info","detail":"Merge remote-tracking branch 'origin/main' into HEAD","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/19ef136d9c8b98a0a265daf456c943252b469791","kind":"save"}
+{"time":"2026-12-09T17:48:07-05:00","actor":"Your laptop","verb":"merged","target":"the online copy into your laptop's copy","where":"GitHub: velvet-galaxy","level":"info","detail":"Merge remote-tracking branch 'origin/main' into HEAD","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/19ef136d9c8b98a0a265daf456c943252b469791","kind":"save"}
 {"time":"2026-12-09T22:55:54Z","actor":"Recorder","verb":"recorded","target":"Crimson's screen, 4 and a half minutes","where":"Crimson's laptop","level":"info","detail":"Oh I am doing my record","link":"","kind":"chat"}
 {"time":"2026-12-09T22:57:05+00:00","actor":"Unread docs","verb":"saved","target":"the unread docs proposal and the next steps list","where":"GitHub: velvet-galaxy","level":"info","detail":"Add proposal: keeping unread docs current","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/d5e00d088f784be411d8464ab126175d89184cee","kind":"save"}
 {"time":"2026-12-09T22:58:21+00:00","actor":"Side ideas","verb":"saved","target":"the side ideas proposal and the next steps list","where":"GitHub: velvet-galaxy","level":"info","detail":"Side ideas: proposal page, waiting on Crimson's yes","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/d9913c728050a46b8834b3cd4c1f0d45ce7fe56e","kind":"save"}
-{"time":"2026-12-09T22:59:07+00:00","actor":"Unread docs","verb":"fixed","target":"the unread docs proposal","where":"GitHub: velvet-galaxy","level":"warning","detail":"Correct panel count in unread-docs proposal","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/d23d44b77fbc5ee5778c0da668fbbb32f6ded36b","kind":"save"}
+{"time":"2026-12-09T22:59:07+00:00","actor":"Unread docs","verb":"fixed","target":"the unread docs proposal","where":"GitHub: velvet-galaxy","level":"info","detail":"Correct panel count in unread-docs proposal","link":"https://github.com/velvet-moth-lab/velvet-galaxy/commit/d23d44b77fbc5ee5778c0da668fbbb32f6ded36b","kind":"save"}
 {"time":"2026-12-09T23:05:27Z","actor":"Crimson","verb":"answered","target":"Live view","where":"Claude project","level":"info","detail":"OK i just screenshared my thoughts for ya","link":"","kind":"chat","thread":"q3","resolves":true}
 {"time":"2026-12-09T23:05:36Z","actor":"Live view","verb":"asked","target":"Crimson","where":"Claude project","level":"info","detail":"Connect your computer so I can read the recording.","link":"","kind":"chat","needs_you":true,"thread":"q4"}
 {"time":"2026-12-09T23:05:43Z","actor":"Crimson","verb":"allowed","target":"Live view to read the laptop folder","where":"Claude project","level":"info","detail":"","link":"","kind":"chat","thread":"q4","resolves":true}
@@ -355,6 +356,13 @@ var VERBS = {
   'held':        { show: 'held',     atLeast: 'blocker' },
   'released':    { show: 'released' }
 };
+/* ---------- WHOSE VIEWER THIS IS ----------
+   The person this window is for. Their own lines (what they messaged, answered or allowed) are not shown as rows,
+   are not in the Who list and are not counted. They are still read, so their answer still closes a "waiting on you" item.
+   Set to '' to show everyone's lines. */
+var OWNER = 'Crimson';
+function isOwners(l) { return !!OWNER && !l.bad && l.who.toLowerCase() === OWNER.toLowerCase(); }
+
 var LEVEL_WORD = { blocker: 'BLOCKER', warning: 'WARNING' };   // ordinary lines carry no word at all
 var MAX_ROWS = 3000;
 var MAX_PINNED = 5;
@@ -366,7 +374,7 @@ var openedAt = Date.now();
 var follow = true;
 var expanded = {};
 var sinceIndex = -1;     // lines from this index on are new since the last visit (-1: none)
-var filters = { loud: false, who: '', q: '' };
+var filters = { level: '', who: '', q: '' };   // level: '' (everything), 'warning' or 'blocker'
 var waits = [];          // the "waiting 5 minutes" bits, kept so they can tick
 
 var logEl = $('log'), rowsEl = $('rows');
@@ -644,7 +652,7 @@ function updateWaiting() {
     lines.forEach(function (l) {
       if (l.bad || l.time === null || dayKey(l.time) !== key) return;
       if (l.chatId) chats[l.chatId] = 1;
-      if (!you[l.who]) names[l.who] = 1;
+      if (!you[l.who] && !isOwners(l)) names[l.who] = 1;
     });
     var nChats = Object.keys(chats).length, n = Object.keys(names).length;
     var when = key === dayKey(Date.now()) ? 'today' : 'on ' + dayName(newest);
@@ -709,7 +717,8 @@ setInterval(function () {
 /* ---------- rows ---------- */
 
 function matches(l) {
-  if (filters.loud && l.level === 'info') return false;
+  if (isOwners(l)) return false;   // the owner's own lines are never rows
+  if (filters.level && l.level !== filters.level) return false;
   if (filters.who && l.who !== filters.who) return false;
   if (filters.q && l.hay.indexOf(filters.q) < 0) return false;
   return true;
@@ -817,7 +826,7 @@ function render() {
     var l = lines[i];
     if (!matches(l)) continue;
     var same = prev !== null && lines[prev].who === l.who && lines[prev].what === l.what && lines[prev].level === l.level &&
-      !l.bad && i !== sinceIndex && (l.time === null || lines[prev].time === null || dayKey(l.time) === dayKey(lines[prev].time));
+      !l.bad && !(prev < sinceIndex && i >= sinceIndex) && (l.time === null || lines[prev].time === null || dayKey(l.time) === dayKey(lines[prev].time));
     if (same) groups[groups.length - 1].push(i); else groups.push([i]);
     prev = i;
   }
@@ -840,14 +849,14 @@ function render() {
   }
   rowsEl.appendChild(frag);
   if (!lines.length) rowsEl.appendChild(el('div', 'note', 'The log is empty.'));
-  else if (!groups.length) rowsEl.appendChild(el('div', 'note', filters.loud && !filters.q && !filters.who ? 'No warnings or blockers.' : 'No lines match. Clear the search, or choose Everything and Everyone.'));
+  else if (!groups.length) rowsEl.appendChild(el('div', 'note', filters.level && !filters.q && !filters.who ? (filters.level === 'blocker' ? 'No blockers.' : 'No warnings.') : 'No lines match. Clear the search, or choose Everything and Everyone.'));
   if (follow) toBottom();
   updateJump();
 }
 
 // Jump from a pinned item to its line: make sure it is on screen, open it, and bring it into view.
 function goTo(i) {
-  if (!matches(lines[i])) { filters = { loud: false, who: '', q: '' }; syncControls(); }
+  if (!matches(lines[i])) { filters = { level: '', who: '', q: '' }; syncControls(); }
   var g = null;
   render();
   for (var n = 0; n < groups.length; n++) if (groups[n].indexOf(i) >= 0) g = groups[n];
@@ -879,7 +888,7 @@ window.addEventListener('resize', function () { if (follow) toBottom(); });
 
 function updateWho() {
   var sel = $('fwho'), seen = {}, names = [];
-  lines.forEach(function (l) { if (!seen[l.who]) { seen[l.who] = 1; names.push(l.who); } });
+  lines.forEach(function (l) { if (!isOwners(l) && !seen[l.who]) { seen[l.who] = 1; names.push(l.who); } });
   names.sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1; });
   sel.textContent = '';
   var o = el('option', '', 'Everyone'); o.value = ''; sel.appendChild(o);
@@ -887,14 +896,16 @@ function updateWho() {
   sel.value = filters.who;
 }
 function syncControls() {
-  $('f-all').setAttribute('aria-pressed', filters.loud ? 'false' : 'true');
-  $('f-loud').setAttribute('aria-pressed', filters.loud ? 'true' : 'false');
+  $('f-all').setAttribute('aria-pressed', filters.level === '' ? 'true' : 'false');
+  $('f-warn').setAttribute('aria-pressed', filters.level === 'warning' ? 'true' : 'false');
+  $('f-block').setAttribute('aria-pressed', filters.level === 'blocker' ? 'true' : 'false');
   $('fwho').value = filters.who;
   if ($('q').value.trim().toLowerCase() !== filters.q) $('q').value = filters.q;
 }
 function changed() { follow = true; syncControls(); render(); }
-$('f-all').addEventListener('click', function () { filters.loud = false; changed(); });
-$('f-loud').addEventListener('click', function () { filters.loud = true; changed(); });
+$('f-all').addEventListener('click', function () { filters.level = ''; changed(); });
+$('f-warn').addEventListener('click', function () { filters.level = 'warning'; changed(); });
+$('f-block').addEventListener('click', function () { filters.level = 'blocker'; changed(); });
 $('fwho').addEventListener('change', function () { filters.who = this.value; changed(); });
 $('q').addEventListener('input', function () { filters.q = this.value.trim().toLowerCase(); follow = true; render(); });
 
@@ -914,7 +925,7 @@ function sinceLastLook(key, count) {
 function show(newMode, newLines, name) {
   mode = newMode; fileName = name || ''; openedAt = Date.now();
   lines = newLines; expanded = {}; follow = true;
-  filters = { loud: false, who: '', q: '' };
+  filters = { level: '', who: '', q: '' };
   sinceIndex = mode === 'sample' ? -1 : sinceLastLook(mode === 'file' ? 'file.' + fileName : 'real', lines.length);
   updateWho(); syncControls(); updateCaption(); updateWaiting(); render();
 }

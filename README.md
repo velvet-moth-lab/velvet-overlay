@@ -14,7 +14,8 @@ Crimson tried version 1 and said it was "a lot to look at", and that "the busier
 - **Ordinary lines carry no label.** Only trouble is labelled: WARNING in yellow, BLOCKER in red. A line that says something failed or was held is never shown as ordinary.
 - **"Waiting on you" sits at the top.** One sentence, then a short list of what is still open. Click an item to go to its line. This replaces the strip of chat chips, which was hard to take in.
 - **Lines that repeat are folded into one**, marked ×2, ×3 and so on. Open it to see each one.
-- **Three filters only:** Everything or Only warnings and blockers, a Who list, and a search box.
+- **Three filters only:** Everything, Warnings or Blockers; a Who list; and a search box.
+- **Your own messages are left out.** Lines whose Who is Crimson are not shown as rows, but an answer from you still clears its item from "Waiting on you". The name is one setting, `OWNER`, near the top of the script in `index.html`.
 - **It shows real events, not made-up ones.** The page opens on two real days, rebuilt from GitHub and from chat messages. Nothing is replayed.
 - **The test controls are out of the way.** The "⋯" in the corner holds "Open a log file", "Show the made-up sample (version 1 test)" and "Show the real two days".
 
