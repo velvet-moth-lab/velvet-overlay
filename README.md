@@ -13,7 +13,7 @@ After using version 3, Crimson said the log itself "is actually in a spot that I
 ### The Log tab
 
 - **A line is a thing and what happened to it.** Time, a small icon for the kind of thing, its name, and one to three words such as "recorded", "on GitHub" or "rewritten". There is no Who column. Who did it is one click away, in the detail.
-- **Six kinds, one icon each:** recording, page, picture, tool, question, and a game controller for something done in Unity. Anything else gets a plain dot. Rest the mouse on an icon and a small label says what it is, straight away.
+- **Seven kinds, one icon each:** recording, page, picture, tool, question, a game controller for something done in Unity, and an open book for research. A research line means a chat opened a research page: the thing is the page's name and the state is just the chat's title. Anything else gets a plain dot. Rest the mouse on an icon and a small label says what it is, straight away.
 - **A name opens the thing.** Click a thing's name and its page, save or chat opens in a new browser tab. A name with nothing to open is plain words.
 - **A thing's lines are linked.** Open a line and choose "Show its history" to see only that thing's lines, in order. A chip above the log says what is showing and takes you back.
 - **Only trouble has colour.** A step that happened carries no mark. A step that failed is yellow with a cross, such as "✗ title failed". A blocker is red with the word BLOCKER.
@@ -71,7 +71,7 @@ The log is a text file with one line per event. Each line is one JSON object.
 | --- | --- |
 | `time` | when it happened, as an ISO timestamp. The viewer shows it in your own time zone |
 | `thing` | the thing's name, as a person would say it |
-| `thing_kind` | `recording`, `page`, `picture`, `tool`, `question` or `unity` (done in Unity) |
+| `thing_kind` | `recording`, `page`, `picture`, `tool`, `question`, `unity` (done in Unity) or `research` (a chat read a research page; `thing` is the page's name, `state` is the chat's title) |
 | `thing_id` | a short name that never changes. Lines with the same one are linked |
 | `state` | what happened, in one to three words |
 | `level` | `info`, `warning` (it failed) or `blocker` |

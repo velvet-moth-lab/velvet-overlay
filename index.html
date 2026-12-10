@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Log viewer</title>
-<meta name="claude:search" content="A calm log viewer built around pieces of work: recordings, pages, pictures, tools, questions and things done in Unity. The Log tab shows each line as a time, an icon, the thing's name and what happened to it. The To do tab is a plain list of what is waiting for you: decide, review or answer.">
+<meta name="claude:search" content="A calm log viewer built around pieces of work: recordings, pages, pictures, tools, questions, things done in Unity and research pages read. The Log tab shows each line as a time, an icon, the thing's name and what happened to it. The To do tab is a plain list of what is waiting for you: decide, review or answer.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 :root {
@@ -266,10 +266,13 @@ var KINDS = {
   question: { one: 'Question', many: 'Questions',
     svg: '<path d="M2.9 2.75h10.2a1.15 1.15 0 0 1 1.15 1.15v5.7a1.15 1.15 0 0 1-1.15 1.15H7.6L4.6 13.6v-2.85H2.9A1.15 1.15 0 0 1 1.75 9.6V3.9A1.15 1.15 0 0 1 2.9 2.75z"/>' },
   unity: { one: 'Done in Unity', many: 'Done in Unity',
-    svg: '<rect x="1.25" y="4.25" width="13.5" height="7.5" rx="3.75"/><path d="M5.1 6.7v2.6M3.8 8h2.6"/><path d="M10.1 8.9h.01M11.9 7.1h.01"/>' }
+    svg: '<rect x="1.25" y="4.25" width="13.5" height="7.5" rx="3.75"/><path d="M5.1 6.7v2.6M3.8 8h2.6"/><path d="M10.1 8.9h.01M11.9 7.1h.01"/>' },
+  // A chat opened a research page: the thing is the page, the state is the chat's title, shown as written.
+  research: { one: 'Research read', many: 'Research read',
+    svg: '<path d="M8 4.2C6.5 3.1 4.2 2.8 1.75 3v9.5c2.45-.2 4.75.1 6.25 1.2 1.5-1.1 3.8-1.4 6.25-1.2V3C11.8 2.8 9.5 3.1 8 4.2z"/><path d="M8 4.2v9.5"/>' }
 };
 var OTHER_KIND = { one: 'Something else', many: 'Everything else', svg: '<circle class="solid" cx="8" cy="8" r="2.1"/>' };
-var KIND_ORDER = ['recording', 'page', 'picture', 'tool', 'question', 'unity', ''];
+var KIND_ORDER = ['recording', 'page', 'picture', 'tool', 'question', 'unity', 'research', ''];
 function kindInfo(kind) { return KINDS.hasOwnProperty(kind) ? KINDS[kind] : OTHER_KIND; }
 function icon(kind, label) {
   var k = kindInfo(kind), s = el('span', 'ic');
@@ -929,6 +932,7 @@ function factsFor(l) {
     add('Raw text', '', el('pre', '', l.raw));
     return dl;
   }
+  if (l.kind === 'research' && l.state) add('Read by', l.state);   // for research, the state is the chat that read the page
   if (l.who) add('Who', l.who);
   if (l.where) add('Where', l.where);
   if (l.neverFinished) add('Why', STUCK_WORDS.why);
