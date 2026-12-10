@@ -1269,6 +1269,7 @@ $('m-open').addEventListener('click', function () { setMenu(false, true); $('fil
 var LIVE = false;
 try { LIVE = /^https?:$/.test(window.location.protocol) && /^(127\.0\.0\.1|localhost|\[::1\])$/.test(window.location.hostname); } catch (e) { LIVE = false; }
 var LIVE_URL = '/live/events.jsonl', LIVE_EVERY_MS = 3000;
+var liveHeld = null, liveHeldPolls = 0;
 var liveText = null, liveBusy = false, liveSeenOnce = false;
 function agoWords(ms) {
   var s = Math.max(0, Math.round((Date.now() - ms) / 1000));
@@ -1309,6 +1310,13 @@ function pollLive() {
     if (mode !== 'live') return;           // a file was opened by hand meanwhile: leave it alone
     liveReadAt = Date.now();
     liveNote('');
+    // A last line without its newline is probably still being written: hold it back until it ends,
+    // or until it has sat unchanged for 3 polls in a row (then it is a real, maybe broken, line).
+    var cut = text.lastIndexOf('\n') + 1, tail = text.slice(cut);
+    if (tail && !/^\s*$/.test(tail)) {
+      if (tail === liveHeld) liveHeldPolls++; else { liveHeld = tail; liveHeldPolls = 1; }
+      if (liveHeldPolls < 3) text = text.slice(0, cut);
+    } else { liveHeld = null; liveHeldPolls = 0; }
     if (text !== liveText || !liveSeenOnce) { liveText = text; refreshLive(text); }
     updateCaption();
   }).catch(function () {
