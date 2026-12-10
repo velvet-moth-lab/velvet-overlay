@@ -3,246 +3,245 @@
 <head>
 <meta charset="utf-8">
 <title>Log viewer</title>
-<meta name="claude:search" content="A text log viewer for AI chats and the automations that act on them. Each line is a blocker, a warning or plain information, and can be filtered by level, chat, automation or a search word. It is shown here with made-up sample data that replays as if it were live.">
+<meta name="claude:search" content="A calm log viewer built around pieces of work: recordings, pages, pictures, tools, questions, things done in Unity and research pages read. The Log tab shows each line as a time, an icon, the thing's name and what happened to it. The To do tab is a plain list of what is waiting for you: decide, review or answer.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 :root {
-  --bg: #0d0f13; --panel: #151920; --panel2: #1c212a; --edge: #2b323e;
-  --text: #dfe3e8; --dim: #8b95a1; --info: #aab3be; --warn: #f2c94c; --block: #ff7b72;
-  --accent: #7cc4ff;
+  --bg: #0d0f13; --raise: #171b22; --edge: #2a303a; --on: #2c3340;
+  --text: #e3e6ea; --quiet: #9aa3ae; --warn: #f2c94c; --block: #ff7b72; --link: #7cc4ff;
+  --tw: 3.3rem; --iw: 1.1rem; --nw: 17rem; --gap: 1rem; --pad: 1.75rem;
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body {
   background: var(--bg); color: var(--text);
-  font: 13px/1.45 ui-monospace, "Cascadia Mono", Consolas, Menlo, "DejaVu Sans Mono", monospace;
+  font: 15px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   display: flex; flex-direction: column; overflow: hidden;
 }
-button, select, input { font: inherit; color: inherit; }
-button, select, input[type=search], .filebtn {
-  background: var(--panel2); border: 1px solid var(--edge); border-radius: 4px; padding: 3px 8px; min-height: 26px;
-}
-button, .filebtn, select { cursor: pointer; }
-button:disabled { opacity: .5; cursor: default; }
-button:hover, .filebtn:hover, select:hover { border-color: #56617a; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.filebtn:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+button, input { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; border-radius: 4px; }
+[hidden] { display: none !important; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.quiet { color: var(--quiet); }
 
-header, #strip, #filters { background: var(--panel); border-bottom: 1px solid var(--edge); padding: 6px 10px; flex: none; }
-.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
-h1 { font-size: 14px; margin: 0 4px 0 0; }
-#mode { border: 1px dashed var(--warn); color: var(--warn); border-radius: 4px; padding: 2px 8px; }
-#mode.real { border: 1px solid var(--edge); color: var(--text); }
-.grow { flex: 1 1 0; min-width: 0; }
-#stamp { color: var(--dim); }
-#stamp.stale { color: var(--warn); }
-.filebtn { display: inline-flex; align-items: center; }
-.filebtn input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+/* the kind icons: one weight, one colour */
+.ic { display: inline-flex; width: 16px; height: 16px; color: #b3bbc6; flex: none; }
+.ic svg { width: 16px; height: 16px; display: block; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.ic svg .solid { fill: currentColor; }
 
-#strip { display: flex; flex-wrap: wrap; gap: 5px 6px; align-items: center; }
-#strip .label { color: var(--dim); }
-.chip { border-left-width: 4px; text-align: left; }
-.chip .st { color: var(--info); }
-.chip.info { border-left-color: #6b7582; }
-.chip.warning { border-left-color: var(--warn); } .chip.warning .st { color: var(--warn); }
-.chip.blocker { border-left-color: var(--block); } .chip.blocker .st { color: var(--block); }
-.chip .age { color: var(--dim); white-space: nowrap; }
-[aria-pressed=true] { background: #26354a; border-color: var(--accent); }
+/* a small tooltip that shows at once, for the icons and the markers */
+#tip {
+  position: fixed; z-index: 10; left: 0; top: 0; pointer-events: none; max-width: 16rem;
+  background: #232936; border: 1px solid #3a4250; border-radius: 5px; padding: .1rem .5rem; font-size: .8rem; line-height: 1.5;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .5);
+}
 
-#filters summary { cursor: pointer; color: var(--dim); }
-#filters[open] summary { margin-bottom: 6px; }
-#filters summary #count { color: var(--text); }
-.lvbtn[aria-pressed=false] { opacity: .55; text-decoration: line-through; }
-.lvbtn.blocker { color: var(--block); } .lvbtn.warning { color: var(--warn); } .lvbtn.info { color: var(--info); }
-select { max-width: 100%; }
-#q { flex: 1 1 14ch; min-width: 10ch; cursor: text; }
+/* the two "for you" markers */
+.mk { display: inline-block; flex: none; }
+.mk.stuck { width: 9px; height: 9px; background: var(--text); border-radius: 1px; }
+.mk.free { width: 7px; height: 7px; border: 1.5px solid var(--quiet); border-radius: 50%; }
 
+/* ---------- top: title, caption, menu ---------- */
+#top { flex: none; padding: .9rem var(--pad) 0; position: relative; }
+h1 { font-size: 1rem; font-weight: 600; margin: 0; padding-right: 3rem; }
+#caption { margin: 0; color: var(--quiet); font-size: .87rem; padding-right: 3rem; }
+#livenote { margin: .15rem 0 0; color: var(--quiet); font-size: .87rem; padding-right: 3rem; }
+#menubtn {
+  position: absolute; top: .6rem; right: calc(var(--pad) - .5rem);
+  width: 2.2rem; height: 2.2rem; text-align: center; color: var(--quiet); border-radius: 6px; font-size: 1.2rem; line-height: 1;
+}
+#menubtn:hover, #menubtn[aria-expanded=true] { background: var(--raise); color: var(--text); }
+#menu {
+  position: absolute; top: 2.9rem; right: calc(var(--pad) - .5rem); z-index: 5; min-width: 12rem; max-width: calc(100vw - 1rem);
+  background: var(--raise); border: 1px solid var(--edge); border-radius: 8px; padding: .3rem; box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
+}
+#menu button { display: block; width: 100%; padding: .4rem .7rem; border-radius: 5px; }
+#menu button:hover, #menu button:focus-visible { background: #232936; }
+
+/* ---------- the two tabs ---------- */
+#tabs { flex: none; display: flex; gap: 1.5rem; padding: .55rem var(--pad) 0; border-bottom: 1px solid var(--edge); }
+#tabs button { padding: .25rem .1rem .4rem; color: var(--quiet); border-bottom: 2px solid transparent; margin-bottom: -1px; border-radius: 0; }
+#tabs button:hover { color: var(--text); }
+#tabs button[aria-selected=true] { color: var(--text); font-weight: 600; border-bottom-color: var(--text); }
+#view-log { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+
+/* ---------- to do ---------- */
+#view-todo { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 1.2rem var(--pad) 3rem; }
+#todo-in { max-width: 42rem; }
+.td-h { font-size: .87rem; font-weight: 400; color: var(--quiet); margin: 1.5rem 0 .2rem; }
+.td-h:first-child { margin-top: 0; }
+.td-list { list-style: none; margin: 0; padding: 0; }
+.td-row { display: flex; align-items: flex-start; gap: .75rem; margin: 0 -.6rem; padding: 0 .6rem; border-radius: 6px; }
+.td-row.can:hover { background: var(--raise); }
+.td-main {
+  flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: 4.2rem minmax(0, 1fr); column-gap: .6rem;
+  padding: .3rem 0; color: inherit; text-decoration: none; border-radius: 4px;
+}
+.td-act { font-weight: 600; }
+.td-what { min-width: 0; overflow-wrap: anywhere; }
+a.td-main:hover .td-name { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--quiet); }
+.td-sub { display: block; color: var(--quiet); font-size: .87rem; }
+.td-put { flex: none; color: var(--quiet); font-size: .87rem; padding: .38rem .2rem; border-radius: 4px; white-space: nowrap; }
+.td-put:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.td-away { margin-top: 1.5rem; }
+#td-away-btn { color: var(--quiet); font-size: .87rem; padding: .1rem .4rem; margin-left: -.4rem; border-radius: 5px; }
+#td-away-btn:hover { color: var(--text); background: var(--raise); }
+#td-away-btn .tw { display: inline-block; margin-right: .45em; transition: transform .12s; }
+#td-away-btn[aria-expanded=true] .tw { transform: rotate(90deg); }
+.td-away .td-list { margin-top: .2rem; }
+.td-away .td-act, .td-away .td-name { color: var(--quiet); font-weight: 400; }
+.td-note { margin: 1.6rem 0 0; color: var(--quiet); font-size: .8rem; }
+.td-none { margin: 0; color: var(--quiet); }
+.line .slot { position: absolute; left: -1.15rem; top: 0; bottom: 0; width: 1rem; display: flex; align-items: center; justify-content: center; }
+
+/* ---------- filters ---------- */
+#filters { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .9rem var(--pad) .7rem; }
+.switch { display: inline-flex; background: var(--raise); border-radius: 7px; padding: 2px; }
+.switch button { padding: .2rem .75rem; border-radius: 5px; color: var(--quiet); white-space: nowrap; }
+.switch button[aria-pressed=true] { background: var(--on); color: var(--text); }
+#kinds { display: inline-flex; gap: 2px; }
+#kinds button { width: 2.05rem; height: 2.05rem; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; }
+#kinds button .ic { color: var(--quiet); }
+#kinds button:hover { background: var(--raise); }
+#kinds button:hover .ic { color: var(--text); }
+#kinds button[aria-pressed=true] { background: var(--on); box-shadow: inset 0 0 0 1px #4a5568; }
+#kinds button[aria-pressed=true] .ic { color: var(--text); }
+#q {
+  background: var(--raise); border: 1px solid transparent; border-radius: 7px; padding: .25rem .6rem; min-height: 2.05rem;
+  flex: 1 1 9rem; min-width: 7rem; max-width: 18rem;
+}
+#q::placeholder { color: var(--quiet); opacity: 1; }
+#q:hover { border-color: var(--edge); }
+#chipbar { flex: 1 0 100%; }
+#chip { display: inline-flex; align-items: center; flex-wrap: wrap; gap: .1rem .5rem; background: var(--raise); border: 1px solid var(--edge); border-radius: 7px; padding: .2rem .7rem; max-width: 100%; }
+#chip:hover { border-color: #4a5568; }
+#chip .nm { font-weight: 600; overflow-wrap: anywhere; }
+#chip .x { color: var(--quiet); margin-left: .6rem; white-space: nowrap; }
+#chip:hover .x { color: var(--text); }
+
+/* ---------- the log ---------- */
 #logwrap { flex: 1 1 auto; min-height: 0; position: relative; display: flex; }
-#log { flex: 1; overflow-y: auto; padding: 4px 0 28px; scroll-behavior: auto; }
-.row { border-left: 3px solid transparent; }
-.row.warning { border-left-color: var(--warn); }
-.row.blocker { border-left-color: var(--block); background: rgba(255, 123, 114, .07); }
-.line {
-  display: grid; grid-template-columns: 8ch 8ch 25ch 17ch 1fr; gap: 0 1.5ch;
-  width: 100%; text-align: left; background: none; border: 0; border-radius: 0; padding: 2px 10px 2px 8px; min-height: 0;
+#logbox { flex: 1; overflow-y: auto; padding-bottom: 3rem; }
+#cols, .line {
+  display: grid; grid-template-columns: var(--tw) var(--iw) var(--nw) minmax(0, 1fr) 1.5rem; column-gap: var(--gap);
+  padding: .22rem var(--pad); width: 100%; max-width: 60rem; align-items: start;
 }
-.line:hover, .row.open .line { background: rgba(255, 255, 255, .05); }
-.t { color: var(--dim); }
-.src, .chat { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chat { color: var(--text); } .chat.none { color: #5d6672; }
-.msg { overflow-wrap: anywhere; }
-.info .lv, .info .msg, .info .src { color: var(--info); }
-.warning .lv, .warning .msg, .warning .src { color: var(--warn); }
-.blocker .lv, .blocker .msg, .blocker .src { color: var(--block); }
-.lv { font-weight: bold; }
-.slow { font-weight: bold; }
-.more { margin: 2px 10px 8px 8px; padding: 8px 10px; background: var(--panel); border: 1px solid var(--edge); border-radius: 4px; }
-.more dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 3px 2ch; }
-.more dt { color: var(--dim); } .more dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
-.more .id { color: var(--dim); }
-.more pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font: inherit; }
-.divider {
-  display: flex; align-items: center; gap: 1ch; color: var(--accent); padding: 5px 10px; font-weight: bold;
+#cols {
+  position: sticky; top: 0; z-index: 2; max-width: none; background: var(--bg); border-bottom: 1px solid var(--edge);
+  color: var(--quiet); font-size: .87rem; padding-top: .3rem; padding-bottom: .3rem;
 }
-.divider button { font-weight: normal; color: var(--text); flex: none; }
-.divider .dtext { min-width: 0; }
-.divider::before, .divider::after { content: ""; flex: 1; border-top: 1px solid var(--accent); opacity: .6; }
-.divider::before { flex: 0 0 2ch; }
-.note { color: var(--dim); padding: 6px 10px; }
+.line { cursor: pointer; }
+.line > * { position: relative; }
+.line:hover, .row.open > .line { background: var(--raise); }
+.line .cell0 { position: relative; }
+.t { color: var(--quiet); font-variant-numeric: tabular-nums; }
+.line .ic { margin-top: .3rem; }
+.thing { min-width: 0; overflow-wrap: anywhere; }
+.thing a { color: inherit; text-decoration: none; border-radius: 3px; }
+.thing a:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--quiet); }
+.state { color: var(--quiet); overflow-wrap: anywhere; }
+.row.warning .state { color: var(--warn); }
+.row.blocker .state { color: var(--block); }
+.state .mark { font-weight: 700; margin-right: .35em; }
+.state .lv { font-weight: 600; letter-spacing: .03em; margin-right: .4em; }
+.times { color: var(--quiet); margin-left: .35em; white-space: nowrap; }
+.chev { color: #6b7480; text-align: center; width: 1.5rem; border-radius: 4px; transition: transform .12s; }
+.line:hover .chev, .row.open > .line .chev { color: var(--text); }
+.row.open > .line .chev { transform: rotate(90deg); }
+.day { padding: 1.3rem var(--pad) .3rem; color: var(--quiet); font-size: .87rem; }
+.day:first-child { padding-top: .7rem; }
+.since { padding: .5rem var(--pad) .2rem; color: var(--quiet); font-size: .87rem; display: flex; align-items: center; gap: .8rem; max-width: 60rem; }
+.since::after { content: ""; flex: 1; border-top: 1px solid var(--edge); }
+.note { color: var(--quiet); padding: 1rem var(--pad); max-width: 40rem; }
+
+.more { padding: .25rem var(--pad) .9rem calc(var(--pad) + var(--tw) + var(--iw) + var(--gap) * 2); max-width: 60rem; }
+.more dl { margin: 0; display: grid; grid-template-columns: 4.2rem minmax(0, 1fr); gap: .15rem 1rem; }
+.more dt { color: var(--quiet); }
+.more dd { margin: 0; overflow-wrap: anywhere; }
+.more a { color: var(--link); }
+.more .acts { display: flex; flex-wrap: wrap; gap: .1rem 1.3rem; margin-bottom: .4rem; }
+.more .acts button { color: var(--quiet); border-radius: 3px; }
+.more .acts button:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.more pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.more .one + .one { margin-top: .7rem; }
+.more .at { color: var(--quiet); font-variant-numeric: tabular-nums; }
+
 #jump {
-  position: absolute; right: 16px; bottom: 10px; background: #26354a; border-color: var(--accent);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, .6);
+  position: absolute; right: 1.5rem; bottom: 1rem; background: var(--on); border-radius: 7px; padding: .35rem .9rem;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .6);
 }
 #drop {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-  background: rgba(13, 15, 19, .88); border: 2px dashed var(--accent); font-size: 15px; pointer-events: none;
+  background: rgba(13, 15, 19, .9); border: 2px dashed var(--quiet); font-size: 1.05rem; pointer-events: none;
 }
-[hidden] { display: none !important; }
 
-@keyframes fadein { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
-@keyframes flash { 0%, 40% { background: rgba(255, 123, 114, .45); } 100% { background: rgba(255, 123, 114, .07); } }
-.row.new { animation: fadein .3s ease-out; }
-.row.new.blocker { animation: fadein .3s ease-out, flash 1.6s ease-out; }
-@media (prefers-reduced-motion: reduce) { .row.new, .row.new.blocker { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .chev, #td-away-btn .tw { transition: none; } }
 
-@media (max-width: 820px) {
-  header, #strip, #filters { padding: 5px 8px; }
-  .line { display: flex; flex-wrap: wrap; gap: 0 1.2ch; padding: 4px 8px 4px 6px; }
-  .chat.none { display: none; }
-  .src, .chat { max-width: 100%; }
-  .chat:not(.none)::before { content: "· "; color: var(--dim); }
-  .msg { flex: 0 0 100%; }
-  .more dl { grid-template-columns: 1fr; gap: 0; } .more dd { margin-bottom: 5px; }
-  #jump { right: 10px; }
-  #strip { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-  #strip .label { display: none; }
-  .chip { padding: 2px 6px; min-width: 0; line-height: 1.3; }
-  .chip .nm { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .divider::before { display: none; }
+@media (max-width: 700px) {
+  :root { --pad: 1.4rem; --gap: .7rem; }
+  #cols, .line { grid-template-columns: var(--tw) var(--iw) minmax(0, 1fr) 1.5rem; }
+  #cols .cthing::after { content: ", then what happened"; }
+  #cols .cstate { display: none; }
+  .line { padding-top: .4rem; padding-bottom: .4rem; }
+  .line .t, .line .ic { grid-row: 1; }
+  .line .thing { grid-column: 3; grid-row: 1; }
+  .line .state { grid-column: 3; grid-row: 2; }
+  .line .chev { grid-column: 4; grid-row: 1; }
+  .more { padding-left: calc(var(--pad) + var(--tw) + var(--gap)); }
+  .more dl { grid-template-columns: 3.4rem minmax(0, 1fr); column-gap: .7rem; }
+  #q { max-width: none; }
+  #jump { right: 1rem; }
+  .td-main { grid-template-columns: 3.9rem minmax(0, 1fr); column-gap: .5rem; }
+  .td-row { gap: .5rem; }
 }
 </style>
 </head>
 <body>
-<header>
-  <div class="bar">
-    <h1>Log viewer</h1>
-    <span id="mode">Sample data, made up</span>
-    <button id="pause" type="button">Pause</button>
-    <button id="restart" type="button">Restart replay</button>
-    <label class="filebtn" title="Open a .jsonl log file from this computer. You can also drop a file anywhere on this window.">Open a log file<input id="file" type="file" accept=".jsonl,.json,.log,.txt"></label>
-    <span class="grow"></span>
-    <span id="stamp" role="status" aria-live="off"></span>
+<header id="top">
+  <h1>Log viewer</h1>
+  <p id="caption"></p>
+  <p id="livenote" class="note-live" hidden></p>
+  <button id="menubtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="menu" aria-label="More: open a log file" title="More">⋯</button>
+  <div id="menu" role="menu" hidden>
+    <button type="button" role="menuitem" id="m-open">Open a log file</button>
   </div>
+  <input id="file" class="sr" type="file" accept=".jsonl,.json,.log,.txt" tabindex="-1" aria-hidden="true">
 </header>
-<nav id="strip" aria-label="Chats and their latest status"></nav>
-<details id="filters" open>
-  <summary>Filters · <span id="count" role="status"></span></summary>
-  <div class="bar">
-    <span role="group" aria-label="Levels to show" class="bar">
-      <button type="button" class="lvbtn blocker" data-level="blocker" aria-pressed="true">BLOCKER</button>
-      <button type="button" class="lvbtn warning" data-level="warning" aria-pressed="true">WARNING</button>
-      <button type="button" class="lvbtn info" data-level="info" aria-pressed="true">INFO</button>
-    </span>
-    <label><span class="sr">Chat</span><select id="fchat"></select></label>
-    <label><span class="sr">Automation or source</span><select id="fsource"></select></label>
-    <input id="q" type="search" placeholder="Search the log" aria-label="Search the log" autocomplete="off" spellcheck="false">
-    <button id="clear" type="button">Clear filters</button>
+<div id="tabs" role="tablist" aria-label="What to look at">
+  <button type="button" role="tab" id="tab-log" aria-controls="view-log" aria-selected="true">Log</button>
+  <button type="button" role="tab" id="tab-todo" aria-controls="view-todo" aria-selected="false">To do</button>
+</div>
+<div id="view-log" role="tabpanel" aria-labelledby="tab-log">
+<div id="filters">
+  <span class="switch" role="group" aria-label="Which lines to show">
+    <button type="button" id="f-all" aria-pressed="true">Everything</button>
+    <button type="button" id="f-warn" aria-pressed="false">Warnings</button>
+    <button type="button" id="f-block" aria-pressed="false">Blockers</button>
+    <button type="button" id="f-you" aria-pressed="false">For you</button>
+  </span>
+  <span id="kinds" role="group" aria-label="Show only one kind of thing"></span>
+  <input id="q" type="search" placeholder="Search" aria-label="Search the log" autocomplete="off" spellcheck="false">
+  <div id="chipbar" hidden>
+    <button type="button" id="chip" title="Show everything again"><span class="quiet">Showing:</span><span id="chip-ic"></span><span class="nm" id="chip-name"></span><span class="x">✕ show everything</span></button>
   </div>
-</details>
+</div>
 <div id="logwrap">
-  <div id="log" role="log" aria-label="Log lines, newest at the bottom" tabindex="-1"></div>
+  <div id="logbox" tabindex="-1">
+    <div id="cols" aria-hidden="true"><div>Time</div><div></div><div class="cthing">Thing</div><div class="cstate">What happened</div><div></div></div>
+    <div id="rows" role="log" aria-label="Log lines, newest at the bottom"></div>
+  </div>
   <button id="jump" type="button" hidden>Jump to newest</button>
   <div id="drop" hidden>Drop the log file to open it</div>
 </div>
+</div>
+<main id="view-todo" role="tabpanel" aria-labelledby="tab-todo" tabindex="-1" hidden>
+  <div id="todo-in"></div>
+</main>
+<div id="tip" aria-hidden="true" hidden></div>
 
-<script type="text/plain" id="sample-log">
-{"level":"info","time":"2026-12-08T18:00:00Z","chat":{"id":"c1","title":"Fix fishing"},"source":"chat","kind":"status","stage":"working","message":"Working: stopping the fishing line passing through the pier."}
-{"level":"info","time":"2026-12-08T18:00:40Z","chat":{"id":"c2","title":"Rooms mock-up"},"source":"chat","kind":"status","stage":"working","message":"Working: laying out the kitchen and hallway mock-up."}
-{"level":"info","time":"2026-12-08T18:01:30Z","chat":{"id":"c3","title":"Overview wording"},"source":"chat","kind":"status","stage":"working","message":"Working: tightening the wording on the overview page."}
-{"level":"info","time":"2026-12-08T18:02:10Z","chat":{"id":"c4","title":"Chair model"},"source":"chat","kind":"status","stage":"working","message":"Working: modelling the rocking chair for the porch."}
-{"level":"info","time":"2026-12-08T18:03:00Z","chat":{"id":"c6","title":"Research: drama"},"source":"chat","kind":"status","stage":"working","message":"Working: reading about how drama is paced in cosy games."}
-{"level":"info","time":"2026-12-08T18:05:00Z","chat":null,"source":"Backup","kind":"started","rule":{"id":"backup-10","sentence":"While any chat is working, back up every working chat every 10 minutes."},"message":"Backing up the chats that are working."}
-{"level":"info","time":"2026-12-08T18:05:14Z","chat":null,"source":"Backup","kind":"finished","stage":"backed up","outcome":"ok","rule":{"id":"backup-10","sentence":"While any chat is working, back up every working chat every 10 minutes."},"examined":"saved 5 chats, 12 changed files","took_seconds":14,"usual_seconds":15,"message":"Backed up 5 working chats."}
-{"level":"info","time":"2026-12-08T18:06:20Z","chat":{"id":"c5","title":"Wiki tidy-up"},"source":"chat","kind":"status","stage":"working","message":"Working: tidying the wiki's page names and dead links."}
-{"level":"info","time":"2026-12-08T18:12:00Z","chat":{"id":"c3","title":"Overview wording"},"source":"chat","kind":"status","stage":"landing check","message":"Finished the wording pass. Asking to land."}
-{"level":"info","time":"2026-12-08T18:12:05Z","chat":{"id":"c3","title":"Overview wording"},"source":"Clash check","kind":"started","stage":"landing check","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"message":"Clash check started."}
-{"level":"info","time":"2026-12-08T18:12:09Z","chat":{"id":"c3","title":"Overview wording"},"source":"Clash check","kind":"finished","stage":"landing check","outcome":"ok","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"examined":"compared 3 files, 0 clashes","took_seconds":4,"usual_seconds":5,"message":"No other chat changed the same pages."}
-{"level":"info","time":"2026-12-08T18:12:10Z","chat":{"id":"c3","title":"Overview wording"},"source":"Key check","kind":"started","stage":"landing check","rule":{"id":"land-key","sentence":"Work cannot land if it contains a password or secret key."},"message":"Key check started."}
-{"level":"info","time":"2026-12-08T18:12:13Z","chat":{"id":"c3","title":"Overview wording"},"source":"Key check","kind":"finished","stage":"landing check","outcome":"ok","rule":{"id":"land-key","sentence":"Work cannot land if it contains a password or secret key."},"examined":"scanned 3 files, 0 keys found","took_seconds":3,"usual_seconds":4,"message":"No passwords or secret keys found."}
-{"level":"info","time":"2026-12-08T18:12:14Z","chat":{"id":"c3","title":"Overview wording"},"source":"Build","kind":"started","stage":"landing check","rule":{"id":"land-build","sentence":"Work cannot land unless the game still builds."},"message":"Build started."}
-{"level":"info","time":"2026-12-08T18:12:55Z","chat":{"id":"c3","title":"Overview wording"},"source":"Build","kind":"finished","stage":"landing check","outcome":"ok","rule":{"id":"land-build","sentence":"Work cannot land unless the game still builds."},"examined":"built the game, 0 errors","took_seconds":41,"usual_seconds":40,"message":"The game still builds."}
-{"level":"info","time":"2026-12-08T18:12:58Z","chat":{"id":"c3","title":"Overview wording"},"source":"chat","kind":"status","stage":"landed","outcome":"ok","message":"Landed: the new overview wording is in the main game."}
-{"level":"info","time":"2026-12-08T18:13:20Z","chat":{"id":"c3","title":"Overview wording"},"source":"Patch notes","kind":"finished","stage":"landed","outcome":"ok","rule":{"id":"patch-notes","sentence":"Every landing gets a patch note in plain words."},"examined":"read 3 changed files, wrote 1 note","took_seconds":9,"usual_seconds":10,"message":"Wrote the patch note: \"The overview reads more plainly.\""}
-{"level":"info","time":"2026-12-08T18:15:00Z","chat":null,"source":"Backup","kind":"started","rule":{"id":"backup-10","sentence":"While any chat is working, back up every working chat every 10 minutes."},"message":"Backing up the chats that are working."}
-{"level":"info","time":"2026-12-08T18:15:13Z","chat":null,"source":"Backup","kind":"finished","stage":"backed up","outcome":"ok","rule":{"id":"backup-10","sentence":"While any chat is working, back up every working chat every 10 minutes."},"examined":"saved 6 chats, 9 changed files","took_seconds":13,"usual_seconds":15,"message":"Backed up 6 working chats."}
-{"level":"info","time":"2026-12-08T18:16:00Z","chat":{"id":"c3","title":"Overview wording"},"source":"Tripwire: GitHub updated","kind":"tripwire","stage":"landed","outcome":"ok","rule":{"id":"trip-github","sentence":"Landed work must show up on GitHub within 10 minutes."},"examined":"looked for 1 landing on GitHub, found 1","message":"Landed work reached GitHub 3 minutes after landing."}
-{"level":"warning","time":"2026-12-08T18:22:00Z","chat":{"id":"c2","title":"Rooms mock-up"},"source":"chat","kind":"status","stage":"working","message":"I have a question for you: should the kitchen door open inward or outward?"}
-{"level":"info","time":"2026-12-08T18:25:00Z","chat":null,"source":"Backup","kind":"started","rule":{"id":"backup-10","sentence":"While any chat is working, back up every working chat every 10 minutes."},"message":"Backing up the chats that are working."}
-{"level":"info","time":"2026-12-08T18:25:16Z","chat":null,"source":"Backup","kind":"finished","stage":"backed up","outcome":"ok","rule":{"id":"backup-10","sentence":"While any chat is working, back up every working chat every 10 minutes."},"examined":"saved 6 chats, 17 changed files","took_seconds":16,"usual_seconds":15,"message":"Backed up 6 working chats."}
-{"level":"info","time":"2026-12-08T18:28:00Z","chat":{"id":"c1","title":"Fix fishing"},"source":"chat","kind":"status","stage":"working","message":"Working: the line now stops at the pier. Checking it against boats."}
-{"level":"info","time":"2026-12-08T18:30:00Z","chat":null,"source":"Heartbeat","kind":"finished","outcome":"ok","rule":{"id":"heartbeat-30","sentence":"Every 30 minutes, count the chats and say what each one is doing."},"examined":"counted 6 chats","message":"6 chats open: 4 working, 1 has a question, 1 landed."}
-{"level":"info","time":"2026-12-08T18:33:00Z","chat":{"id":"c2","title":"Rooms mock-up"},"source":"chat","kind":"status","stage":"working","message":"Thanks. Carrying on with the door opening inward."}
-{"level":"info","time":"2026-12-08T18:40:00Z","chat":{"id":"c4","title":"Chair model"},"source":"chat","kind":"status","stage":"landing check","message":"The chair is modelled. Asking to land."}
-{"level":"info","time":"2026-12-08T18:40:05Z","chat":{"id":"c4","title":"Chair model"},"source":"Clash check","kind":"started","stage":"landing check","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"message":"Clash check started."}
-{"level":"info","time":"2026-12-08T18:40:08Z","chat":{"id":"c4","title":"Chair model"},"source":"Clash check","kind":"finished","stage":"landing check","outcome":"ok","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"examined":"compared 2 files, 0 clashes","took_seconds":3,"usual_seconds":5,"message":"No other chat changed the same pages."}
-{"level":"info","time":"2026-12-08T18:40:09Z","chat":{"id":"c4","title":"Chair model"},"source":"Key check","kind":"started","stage":"landing check","rule":{"id":"land-key","sentence":"Work cannot land if it contains a password or secret key."},"message":"Key check started."}
-{"level":"blocker","time":"2026-12-08T18:40:13Z","chat":{"id":"c4","title":"Chair model"},"source":"Key check","kind":"finished","stage":"landing check","outcome":"blocked","rule":{"id":"land-key","sentence":"Work cannot land if it contains a password or secret key."},"examined":"scanned 2 files, 1 key found","took_seconds":4,"usual_seconds":4,"message":"Held the landing: something that looks like a secret key is in the chair's export settings."}
-{"level":"blocker","time":"2026-12-08T18:41:00Z","chat":{"id":"c4","title":"Chair model"},"source":"chat","kind":"status","stage":"landing check","outcome":"blocked","message":"I'm blocked: the key check held my landing. Taking the key out of the export settings."}
-{"level":"info","time":"2026-12-08T18:45:00Z","chat":null,"source":"Patch notes","kind":"nothing to do","outcome":"skipped","rule":{"id":"patch-notes","sentence":"Every landing gets a patch note in plain words."},"examined":"looked for landings since the last note, found 0","message":"No new landings since the last note, so nothing to write."}
-{"level":"info","time":"2026-12-08T18:47:00Z","chat":{"id":"c4","title":"Chair model"},"source":"chat","kind":"status","stage":"landing check","message":"Key removed. Asking to land again."}
-{"level":"info","time":"2026-12-08T18:47:05Z","chat":{"id":"c4","title":"Chair model"},"source":"Clash check","kind":"started","stage":"landing check","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"message":"Clash check started."}
-{"level":"info","time":"2026-12-08T18:47:09Z","chat":{"id":"c4","title":"Chair model"},"source":"Clash check","kind":"finished","stage":"landing check","outcome":"ok","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"examined":"compared 2 files, 0 clashes","took_seconds":4,"usual_seconds":5,"message":"No other chat changed the same pages."}
-{"level":"info","time":"2026-12-08T18:47:10Z","chat":{"id":"c4","title":"Chair model"},"source":"Key check","kind":"started","stage":"landing check","rule":{"id":"land-key","sentence":"Work cannot land if it contains a password or secret key."},"message":"Key check started."}
-{"level":"info","time":"2026-12-08T18:47:13Z","chat":{"id":"c4","title":"Chair model"},"source":"Key check","kind":"finished","stage":"landing check","outcome":"ok","rule":{"id":"land-key","sentence":"Work cannot land if it contains a password or secret key."},"examined":"scanned 2 files, 0 keys found","took_seconds":3,"usual_seconds":4,"message":"No passwords or secret keys found."}
-{"level":"info","time":"2026-12-08T18:47:14Z","chat":{"id":"c4","title":"Chair model"},"source":"Build","kind":"started","stage":"landing check","rule":{"id":"land-build","sentence":"Work cannot land unless the game still builds."},"message":"Build started."}
-{"level":"warning","time":"2026-12-08T18:50:00Z","chat":{"id":"c6","title":"Research: drama"},"source":"Tripwire: quiet chat","kind":"tripwire","stage":"working","rule":{"id":"trip-quiet","sentence":"If a working chat says nothing for 45 minutes, raise a warning."},"examined":"looked at the last line from each of 4 working chats","message":"Research: drama is marked as working but has said nothing for 47 minutes."}
-{"level":"info","time":"2026-12-08T18:51:30Z","chat":{"id":"c6","title":"Research: drama"},"source":"chat","kind":"status","stage":"working","message":"Still here. Reading long papers; nothing to show yet."}
-{"level":"warning","time":"2026-12-08T18:53:14Z","chat":{"id":"c4","title":"Chair model"},"source":"Build","kind":"finished","stage":"landing check","outcome":"slow","rule":{"id":"land-build","sentence":"Work cannot land unless the game still builds."},"examined":"built the game, 0 errors","took_seconds":360,"usual_seconds":40,"message":"The game still builds, but the build was slow."}
-{"level":"info","time":"2026-12-08T18:53:20Z","chat":{"id":"c4","title":"Chair model"},"source":"chat","kind":"status","stage":"landed","outcome":"ok","message":"Landed: the rocking chair is in the main game."}
-{"level":"info","time":"2026-12-08T18:53:45Z","chat":{"id":"c4","title":"Chair model"},"source":"Patch notes","kind":"finished","stage":"landed","outcome":"ok","rule":{"id":"patch-notes","sentence":"Every landing gets a patch note in plain words."},"examined":"read 2 changed files, wrote 1 note","took_seconds":9,"usual_seconds":10,"message":"Wrote the patch note: \"A rocking chair for the porch.\""}
-{"level":"info","time":"2026-12-08T18:56:00Z","chat":{"id":"c5","title":"Wiki tidy-up"},"source":"chat","kind":"status","stage":"landing check","message":"Wiki page names are tidy. Asking to land."}
-{"level":"info","time":"2026-12-08T18:56:05Z","chat":{"id":"c5","title":"Wiki tidy-up"},"source":"Clash check","kind":"started","stage":"landing check","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"message":"Clash check started."}
-{"level":"info","time":"2026-12-08T18:56:11Z","chat":{"id":"c5","title":"Wiki tidy-up"},"source":"Clash check","kind":"finished","stage":"landing check","outcome":"ok","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"examined":"compared 14 files, 0 clashes","took_seconds":6,"usual_seconds":5,"message":"No other chat changed the same pages."}
-{"level":"info","time":"2026-12-08T18:56:12Z","chat":{"id":"c5","title":"Wiki tidy-up"},"source":"Build","kind":"started","stage":"landing check","rule":{"id":"land-build","sentence":"Work cannot land unless the game still builds."},"message":"Build started."}
-{"level":"info","time":"2026-12-08T18:56:50Z","chat":{"id":"c5","title":"Wiki tidy-up"},"source":"Build","kind":"finished","stage":"landing check","outcome":"ok","rule":{"id":"land-build","sentence":"Work cannot land unless the game still builds."},"examined":"built the game, 0 errors","took_seconds":38,"usual_seconds":40,"message":"The game still builds."}
-{"level":"info","time":"2026-12-08T18:56:54Z","chat":{"id":"c5","title":"Wiki tidy-up"},"source":"chat","kind":"status","stage":"landed","outcome":"ok","message":"Landed: the wiki page names and links are tidy."}
-{"level":"info","time":"2026-12-08T18:57:20Z","chat":{"id":"c5","title":"Wiki tidy-up"},"source":"Patch notes","kind":"finished","stage":"landed","outcome":"ok","rule":{"id":"patch-notes","sentence":"Every landing gets a patch note in plain words."},"examined":"read 14 changed files, wrote 1 note","took_seconds":9,"usual_seconds":10,"message":"Wrote the patch note: \"Wiki pages have clearer names and no dead links.\""}
-{"level":"info","time":"2026-12-08T18:58:00Z","chat":{"id":"c1","title":"Fix fishing"},"source":"chat","kind":"status","stage":"working","message":"Working: boats are fine. Tidying up before I ask to land."}
-{"level":"info","time":"2026-12-08T18:59:00Z","chat":null,"source":"Tripwire: GitHub updated","kind":"tripwire","outcome":"ok","rule":{"id":"trip-github","sentence":"Landed work must show up on GitHub within 10 minutes."},"examined":"looked for 2 landings on GitHub, found 2","message":"Both landings since the last look are on GitHub."}
-{"level":"info","time":"2026-12-08T19:00:00Z","chat":null,"source":"Heartbeat","kind":"finished","outcome":"ok","rule":{"id":"heartbeat-30","sentence":"Every 30 minutes, count the chats and say what each one is doing."},"examined":"counted 6 chats","message":"6 chats open: 3 working, 3 landed."}
-{"level":"info","time":"2026-12-08T19:02:00Z","chat":{"id":"c2","title":"Rooms mock-up"},"source":"chat","kind":"status","stage":"working","message":"Working: the hallway is done. Starting on the kitchen."}
-{"level":"info","time":"2026-12-08T19:03:10Z","chat":{"id":"c2","title":"Rooms mock-up"},"source":"chat","kind":"status","stage":"working","mess
-{"level":"warning","time":"2026-12-08T19:05:00Z","chat":null,"source":"Tripwire: backups","kind":"tripwire","rule":{"id":"trip-backups","sentence":"If chats are working and there has been no backup for 30 minutes, raise a warning."},"examined":"looked for the newest backup, found one 40 minutes old","message":"3 chats working, no backup for 40 minutes."}
-{"level":"info","time":"2026-12-08T19:18:00Z","chat":{"id":"c3","title":"Overview wording"},"source":"chat","kind":"status","stage":"working","message":"Working: a second pass, this time on the opening paragraph."}
-{"level":"info","time":"2026-12-08T19:20:00Z","chat":{"id":"c1","title":"Fix fishing"},"source":"chat","kind":"status","stage":"landing check","message":"The fishing line is fixed. Asking to land."}
-{"level":"info","time":"2026-12-08T19:20:05Z","chat":{"id":"c1","title":"Fix fishing"},"source":"Clash check","kind":"started","stage":"landing check","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"message":"Clash check started."}
-{"level":"info","time":"2026-12-08T19:20:10Z","chat":{"id":"c1","title":"Fix fishing"},"source":"Clash check","kind":"finished","stage":"landing check","outcome":"ok","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"examined":"compared 5 files, 0 clashes","took_seconds":5,"usual_seconds":5,"message":"No other chat changed the same pages."}
-{"level":"info","time":"2026-12-08T19:20:11Z","chat":{"id":"c1","title":"Fix fishing"},"source":"Key check","kind":"started","stage":"landing check","rule":{"id":"land-key","sentence":"Work cannot land if it contains a password or secret key."},"message":"Key check started."}
-{"level":"info","time":"2026-12-08T19:20:15Z","chat":{"id":"c1","title":"Fix fishing"},"source":"Key check","kind":"finished","stage":"landing check","outcome":"ok","rule":{"id":"land-key","sentence":"Work cannot land if it contains a password or secret key."},"examined":"scanned 5 files, 0 keys found","took_seconds":4,"usual_seconds":4,"message":"No passwords or secret keys found."}
-{"level":"info","time":"2026-12-08T19:20:16Z","chat":{"id":"c1","title":"Fix fishing"},"source":"Build","kind":"started","stage":"landing check","rule":{"id":"land-build","sentence":"Work cannot land unless the game still builds."},"message":"Build started."}
-{"level":"info","time":"2026-12-08T19:25:00Z","chat":{"id":"c6","title":"Research: drama"},"source":"chat","kind":"status","stage":"working","message":"Working: writing up three ways to pace drama."}
-{"level":"info","time":"2026-12-08T19:30:00Z","chat":null,"source":"Heartbeat","kind":"finished","outcome":"ok","rule":{"id":"heartbeat-30","sentence":"Every 30 minutes, count the chats and say what each one is doing."},"examined":"counted 6 chats","message":"6 chats open: 3 working, 1 in landing check, 2 landed."}
-{"level":"info","time":"2026-12-08T19:35:00Z","chat":{"id":"c2","title":"Rooms mock-up"},"source":"chat","kind":"status","stage":"working","message":"Working: the kitchen is laid out. Updating the rooms page to match."}
-{"level":"warning","time":"2026-12-08T19:35:30Z","chat":null,"source":"Tripwire: backups","kind":"tripwire","rule":{"id":"trip-backups","sentence":"If chats are working and there has been no backup for 30 minutes, raise a warning."},"examined":"looked for the newest backup, found one 70 minutes old","message":"3 chats working, no backup for 70 minutes."}
-{"level":"info","time":"2026-12-08T19:50:00Z","chat":{"id":"c6","title":"Research: drama"},"source":"chat","kind":"status","stage":"landing check","message":"The write-up is finished. Asking to land."}
-{"level":"info","time":"2026-12-08T19:50:05Z","chat":{"id":"c6","title":"Research: drama"},"source":"Clash check","kind":"started","stage":"landing check","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"message":"Clash check started."}
-{"level":"info","time":"2026-12-08T19:50:06Z","chat":{"id":"c6","title":"Research: drama"},"source":"Clash check","kind":"finished","stage":"landing check","outcome":"ok","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"examined":"compared 0 files, 0 clashes","took_seconds":1,"usual_seconds":5,"message":"No other chat changed the same pages."}
-{"level":"info","time":"2026-12-08T19:50:07Z","chat":{"id":"c6","title":"Research: drama"},"source":"Key check","kind":"started","stage":"landing check","rule":{"id":"land-key","sentence":"Work cannot land if it contains a password or secret key."},"message":"Key check started."}
-{"level":"info","time":"2026-12-08T19:50:11Z","chat":{"id":"c6","title":"Research: drama"},"source":"Key check","kind":"finished","stage":"landing check","outcome":"ok","rule":{"id":"land-key","sentence":"Work cannot land if it contains a password or secret key."},"examined":"scanned 6 files, 0 keys found","took_seconds":4,"usual_seconds":4,"message":"No passwords or secret keys found."}
-{"level":"info","time":"2026-12-08T19:50:12Z","chat":{"id":"c6","title":"Research: drama"},"source":"Build","kind":"started","stage":"landing check","rule":{"id":"land-build","sentence":"Work cannot land unless the game still builds."},"message":"Build started."}
-{"level":"info","time":"2026-12-08T19:50:51Z","chat":{"id":"c6","title":"Research: drama"},"source":"Build","kind":"finished","stage":"landing check","outcome":"ok","rule":{"id":"land-build","sentence":"Work cannot land unless the game still builds."},"examined":"built the game, 0 errors","took_seconds":39,"usual_seconds":40,"message":"The game still builds."}
-{"level":"info","time":"2026-12-08T19:50:55Z","chat":{"id":"c6","title":"Research: drama"},"source":"chat","kind":"status","stage":"landed","outcome":"ok","message":"Landed: the drama research write-up is in the wiki."}
-{"level":"info","time":"2026-12-08T19:51:20Z","chat":{"id":"c6","title":"Research: drama"},"source":"Patch notes","kind":"finished","stage":"landed","outcome":"ok","rule":{"id":"patch-notes","sentence":"Every landing gets a patch note in plain words."},"examined":"read 6 changed files, wrote 1 note","took_seconds":9,"usual_seconds":10,"message":"Wrote the patch note: \"New research page on pacing drama.\""}
-{"level":"info","time":"2026-12-08T19:54:00Z","chat":{"id":"c6","title":"Research: drama"},"source":"Tripwire: GitHub updated","kind":"tripwire","stage":"landed","outcome":"ok","rule":{"id":"trip-github","sentence":"Landed work must show up on GitHub within 10 minutes."},"examined":"looked for 1 landing on GitHub, found 1","message":"Landed work reached GitHub 3 minutes after landing."}
-{"level":"info","time":"2026-12-08T20:00:00Z","chat":null,"source":"Heartbeat","kind":"finished","outcome":"ok","rule":{"id":"heartbeat-30","sentence":"Every 30 minutes, count the chats and say what each one is doing."},"examined":"counted 6 chats","message":"6 chats open: 2 working, 1 in landing check, 3 landed."}
-{"level":"info","time":"2026-12-08T20:05:00Z","chat":{"id":"c2","title":"Rooms mock-up"},"source":"chat","kind":"status","stage":"landing check","message":"The rooms mock-up is finished. Asking to land."}
-{"level":"info","time":"2026-12-08T20:05:05Z","chat":{"id":"c2","title":"Rooms mock-up"},"source":"Clash check","kind":"started","stage":"landing check","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"message":"Clash check started."}
-{"level":"blocker","time":"2026-12-08T20:05:11Z","chat":{"id":"c2","title":"Rooms mock-up"},"source":"Clash check","kind":"finished","stage":"landing check","outcome":"blocked","rule":{"id":"land-clash","sentence":"Work cannot land if another chat changed the same page since it started."},"examined":"compared 9 files, 1 clash","took_seconds":6,"usual_seconds":5,"message":"Held the landing: Rooms mock-up and Wiki tidy-up both changed the rooms page."}
-{"level":"blocker","time":"2026-12-08T20:06:00Z","chat":{"id":"c2","title":"Rooms mock-up"},"source":"chat","kind":"status","stage":"landing check","outcome":"blocked","message":"I'm blocked: my landing is held until the clash on the rooms page is sorted out."}
-{"level":"warning","time":"2026-12-08T20:11:00Z","chat":{"id":"c3","title":"Overview wording"},"source":"chat","kind":"status","stage":"working","message":"I have a question for you: should it be \"cosy\" or \"cozy\" across the overview?"}
-</script><!-- end sample -->
-
+<!-- The content lives outside this page. (When served by serve.ps1 the page follows the real log instead.) This file only sets window.LOG_LINES. -->
+<script src="data/real-log.js"></script>
 <script>
 (function () {
 'use strict';
@@ -254,24 +253,145 @@ function el(tag, cls, text) {
   return e;
 }
 
-var LEVEL_WORD = { blocker: 'BLOCKER', warning: 'WARNING', info: 'INFO' };
-var QUIET_MINUTES = 45;
+/* ---------- THE KINDS OF THING ----------
+   One small flat picture per kind. Each is drawn on a 16 by 16 grid with the same line weight.
+   A kind that is not in this list gets the plain circle. */
+var KINDS = {
+  recording: { one: 'Recording', many: 'Recordings',
+    svg: '<rect x="1.75" y="3" width="12.5" height="10" rx="2.2"/><path class="solid" d="M6.7 5.9v4.2L10.3 8z"/>' },
+  page: { one: 'Page', many: 'Pages',
+    svg: '<path d="M4 1.75h5l3.25 3.25v9.25H4z"/><path d="M9 1.75V5h3.25"/>' },
+  picture: { one: 'Picture', many: 'Pictures',
+    svg: '<rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.6"/><path d="M2.2 11.6l3.4-3.5 2.6 2.6 1.9-1.9 3.7 3.4"/><circle class="solid" cx="10.6" cy="5.9" r=".9"/>' },
+  tool: { one: 'Tool', many: 'Tools',
+    svg: '<rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.6"/><path d="M1.75 6.1h12.5"/><path d="M4 4.45h.01M6 4.45h.01"/>' },
+  question: { one: 'Question', many: 'Questions',
+    svg: '<path d="M2.9 2.75h10.2a1.15 1.15 0 0 1 1.15 1.15v5.7a1.15 1.15 0 0 1-1.15 1.15H7.6L4.6 13.6v-2.85H2.9A1.15 1.15 0 0 1 1.75 9.6V3.9A1.15 1.15 0 0 1 2.9 2.75z"/>' },
+  unity: { one: 'Done in Unity', many: 'Done in Unity',
+    svg: '<rect x="1.25" y="4.25" width="13.5" height="7.5" rx="3.75"/><path d="M5.1 6.7v2.6M3.8 8h2.6"/><path d="M10.1 8.9h.01M11.9 7.1h.01"/>' },
+  // A chat opened a research page: the thing is the page, the state is the chat's title, shown as written.
+  research: { one: 'Research read', many: 'Research read',
+    svg: '<path d="M8 4.2C6.5 3.1 4.2 2.8 1.75 3v9.5c2.45-.2 4.75.1 6.25 1.2 1.5-1.1 3.8-1.4 6.25-1.2V3C11.8 2.8 9.5 3.1 8 4.2z"/><path d="M8 4.2v9.5"/>' },
+  // Kinds the game's event log writes: a sound, a piece of the game, a scenario, a watch, a browser.
+  sound: { one: 'Sound', many: 'Sounds',
+    svg: '<path d="M2 6.2h2.6L8.2 3v10L4.6 9.8H2z"/><path d="M10.6 5.9a3.1 3.1 0 0 1 0 4.2M12.4 4.2a5.5 5.5 0 0 1 0 7.6"/>' },
+  piece: { one: 'Piece of the game', many: 'Pieces of the game',
+    svg: '<path d="M2.75 5.25h2.6a1.7 1.7 0 1 1 3.4 0h2.5v2.5a1.7 1.7 0 1 1 0 3.4v2.1H2.75z"/>' },
+  scenario: { one: 'Scenario', many: 'Scenarios',
+    svg: '<path d="M3.5 14V2"/><path d="M3.5 2.75h9l-2 2.9 2 2.9h-9"/>' },
+  watch: { one: 'Watch', many: 'Watches',
+    svg: '<path d="M1.5 8C3 5.1 5.3 3.7 8 3.7s5 1.4 6.5 4.3C13 10.9 10.7 12.3 8 12.3S3 10.9 1.5 8z"/><circle class="solid" cx="8" cy="8" r="1.7"/>' },
+  browser: { one: 'Browser', many: 'Browsers',
+    svg: '<circle cx="8" cy="8" r="6.25"/><path d="M1.75 8h12.5"/><path d="M8 1.75c1.8 1.7 2.7 3.8 2.7 6.25S9.8 12.55 8 14.25C6.2 12.55 5.3 10.45 5.3 8S6.2 3.45 8 1.75z"/>' },
+  // A hand-off between two AI assistants: two arrows pointing opposite ways.
+  job: { one: 'Hand-off between Claude and ChatGPT', many: 'Hand-offs between Claude and ChatGPT',
+    svg: '<path d="M2 5.25h11.5M10.5 2.25l3 3-3 3"/><path d="M14 10.75H2.5M5.5 7.75l-3 3 3 3"/>' }
+};
+var OTHER_KIND = { one: 'Something else', many: 'Everything else', svg: '<circle class="solid" cx="8" cy="8" r="2.1"/>' };
+var KIND_ORDER = ['recording', 'page', 'picture', 'tool', 'question', 'unity', 'research', 'sound', 'piece', 'scenario', 'watch', 'browser', 'job', ''];
+function kindInfo(kind) { return KINDS.hasOwnProperty(kind) ? KINDS[kind] : OTHER_KIND; }
+function icon(kind, label) {
+  var k = kindInfo(kind), s = el('span', 'ic');
+  s.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">' + k.svg + '</svg>';   // fixed drawings from the list above, never text from a log
+  if (label === false) s.setAttribute('aria-hidden', 'true');
+  else { s.setAttribute('role', 'img'); s.setAttribute('aria-label', label || k.one); setTip(s, label || k.one); }
+  return s;
+}
+
+/* ---------- THE SMALL TOOLTIP ----------
+   An icon says what it is in two ways: the browser's own "title", and this small box, which shows at once without the browser's wait.
+   While the box is showing, the title is set aside so the two never show together. */
+var tipEl = $('tip'), tipFor = null;
+function setTip(node, words) { node.title = words; node.setAttribute('data-tip', words); }
+function showTip(node) {
+  hideTip();
+  tipFor = node;
+  node.removeAttribute('title');
+  tipEl.textContent = node.getAttribute('data-tip');
+  tipEl.hidden = false;
+  var r = node.getBoundingClientRect(), w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+  var x = Math.max(6, Math.min(r.left + r.width / 2 - w / 2, window.innerWidth - w - 6));
+  var y = r.bottom + 6;
+  if (y + h > window.innerHeight - 4) y = r.top - h - 6;
+  tipEl.style.left = Math.round(x) + 'px';
+  tipEl.style.top = Math.round(y) + 'px';
+}
+function hideTip() {
+  if (!tipFor) return;
+  tipFor.title = tipFor.getAttribute('data-tip');
+  tipFor = null;
+  tipEl.hidden = true;
+}
+function tipHolder(ev) { return (ev.target && ev.target.closest) ? ev.target.closest('[data-tip]') : null; }
+document.addEventListener('mouseover', function (ev) {
+  var n = tipHolder(ev);
+  if (n === tipFor) return;
+  if (n) showTip(n); else hideTip();
+});
+document.addEventListener('mouseout', function (ev) { if (!ev.relatedTarget) hideTip(); });
+document.addEventListener('focusin', function (ev) {
+  var n = tipHolder(ev), byKeys = false;
+  try { byKeys = !!n && n.matches(':focus-visible'); } catch (e) { byKeys = !!n; }
+  if (byKeys) showTip(n);
+});
+document.addEventListener('focusout', hideTip);
+document.addEventListener('mousedown', hideTip);
+document.addEventListener('scroll', hideTip, true);
+document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') hideTip(); });
+
+/* ---------- THE STATE WORDS ----------
+   What a line says is built here. A step that happened is shown quietly with no mark.
+   A step that failed gets a cross. A blocker gets the word BLOCKER. A line waiting on you says "for you". */
+var FOR_YOU = 'for you';
+var FAIL_MARK = '✗';
+var BLOCKER_WORD = 'BLOCKER';
+function shownState(l) {
+  if (l.needsYou && l.level === 'info') return FOR_YOU;
+  return l.state || '(the log did not say)';
+}
+var MARKER_WORDS = { stuck: 'something is stuck until you look', free: 'whenever you have time' };
+function marker(l) {
+  var kind = l.stuck ? 'stuck' : 'free', slot = el('span', 'slot'), m = el('span', 'mk ' + kind);
+  setTip(m, MARKER_WORDS[kind]);
+  slot.appendChild(m);
+  slot.appendChild(el('span', 'sr', 'For you: ' + MARKER_WORDS[kind] + '. '));
+  return slot;
+}
+
 var MAX_ROWS = 3000;
 
-var lines = [];          // every line read so far
-var queue = [];          // sample lines still to drip in
-var mode = 'sample';     // 'sample' or 'file'
-var fileName = '';
-var paused = false;
-var timer = null;
-var seen = 0;            // lines before this index have been looked at
-var follow = true;
-var lastRead = Date.now();
-var expanded = {};
-var filters = { blocker: true, warning: true, info: true, chat: '', source: '', q: '' };
-var chips = {};
+/* ---------- THE TO-DO WORDS ----------
+   Every row of the To do tab starts with one of these three words. A line can name its own with "action".
+   A line that does not gets "Answer" when it is a question and "Review" otherwise. */
+var ACTIONS = ['Decide', 'Review', 'Answer'];
+function readAction(v) {
+  v = str(v).trim().toLowerCase();
+  for (var i = 0; i < ACTIONS.length; i++) if (ACTIONS[i].toLowerCase() === v) return ACTIONS[i];
+  return '';
+}
+function actionFor(l) { return l.action || (l.kind === 'question' ? 'Answer' : 'Review'); }
+var TODO_WORDS = {
+  stuck: 'Holding things up', free: 'Whenever', none: 'Nothing needs you.', noLink: 'nothing to open yet',
+  put: 'Put away', back: 'Bring back',
+  note: 'Putting something away only tidies this list for you. It does not tell any chat.'
+};
 
-var logEl = $('log'), stripEl = $('strip');
+var lines = [];
+var mode = 'data';       // 'data' (the log in the data folder), 'file' (one you opened) or 'none'
+var fileName = '';
+var openedAt = Date.now();
+var follow = true;
+var expanded = {};
+var liveReadAt = null;   // when the followed log was last read (live mode only)
+var sinceIndex = -1;     // lines from this index on are new since the last visit (-1: none)
+var filters = { show: '', kind: null, thing: null, q: '' };   // show: '' (everything), 'warning', 'blocker' or 'you'
+var openList = [];       // what is still waiting on you
+var linkOf = {};         // for each thing, the address its name opens
+var tab = 'log';         // 'log' or 'todo'
+var away = {};           // what you have put away in the To do tab
+var awayOpen = false;    // is the "Put away" group unfolded
+
+var logEl = $('logbox'), rowsEl = $('rows');
 
 /* ---------- reading lines ---------- */
 
@@ -282,412 +402,826 @@ function normLevel(v) {
   return 'info';
 }
 function str(v) { return (v === undefined || v === null) ? '' : String(v); }
+function num(v) {
+  if (typeof v === 'number' && isFinite(v)) return v;
+  if (typeof v === 'string' && v.trim() !== '' && isFinite(+v)) return +v;
+  return null;
+}
+function first(a, b) { return a !== null ? a : b; }
+var LOUDNESS = { info: 0, warning: 1, blocker: 2 };
+function louder(a, b) { return LOUDNESS[b] > LOUDNESS[a] ? b : a; }
+function nameId(name) { return 'name:' + name.toLowerCase(); }
+
+// A link is only made clickable when it is a web address or a full file path. Anything else stays plain text.
+// A file path can only be opened when this page was itself opened from disk, so anywhere else it stays plain text too.
+var ON_DISK = false;
+try { ON_DISK = window.location.protocol === 'file:'; } catch (e) { ON_DISK = false; }
+function safeHref(v) {
+  v = str(v).trim();
+  if (!v || /[\u0000-\u001f]/.test(v)) return '';
+  var href = '';
+  if (/^(https?|file):\/\//i.test(v)) href = v;
+  else if (/^[a-z]:[\\\/]/i.test(v)) href = 'file:///' + encodeURI(v.replace(/\\/g, '/')).replace(/#/g, '%23').replace(/\?/g, '%3F');
+  else if (/^\\\\[^\\]/.test(v)) href = 'file:' + encodeURI(v.replace(/\\/g, '/')).replace(/#/g, '%23').replace(/\?/g, '%3F');
+  else if (/^\/[^\/]/.test(v)) href = 'file://' + encodeURI(v).replace(/#/g, '%23').replace(/\?/g, '%3F');
+  if (!href) return '';
+  try {
+    var u = new URL(href);
+    return (u.protocol === 'http:' || u.protocol === 'https:' || (u.protocol === 'file:' && ON_DISK)) ? u.href : '';
+  } catch (e) { return ''; }
+}
+// What a link looks like on screen: a long save address is cut down to its short code. The full address is still what opens.
+function linkWords(v) {
+  return v.replace(/^https?:\/\//i, '').replace(/(\/commit\/[0-9a-f]{7})[0-9a-f]{33}$/i, '$1');
+}
+
+var KNOWN = ['thing', 'thing_id', 'thing_kind', 'state', 'run_id', 'actor', 'verb', 'message', 'level', 'source', 'scaffold', 'scaffold_name', 'kind', 'outcome', 'rule', 'rule_id', 'chat_id', 'chat_title', 'chat_status'];
+var REAL_KINDS = ['started', 'finished', 'checked-nothing-to-do'];
+var OUTCOMES = ['ok', 'slow', 'blocked', 'skipped'];
+
+// Four shapes of line are read. Today's shape names a thing and its state.
+// The three older ones: version 2's (an actor and a verb), the viewer's first shape (a "source" and a "chat"), and the what's-running shape.
+// A line saying the log itself lost lines names no thing, and is still read as today's shape.
+var LINES_LOST_RULE = 'log.lines-lost', LINES_LOST_THING = 'The log', LINES_LOST_STATE = 'log lines lost';
+function isLinesLost(o) { return str(o.rule_id).trim().toLowerCase() === LINES_LOST_RULE; }
+function isTodaysShape(o) { return o.thing !== undefined || o.thing_id !== undefined || o.state !== undefined || isLinesLost(o); }
+function isVersion2Shape(o) { return o.actor !== undefined || o.verb !== undefined; }
+function isFirstShape(o) { return o.source !== undefined || o.chat !== undefined; }
+
+// Why an older what's-running line cannot be read, in the same words its own page uses. '' when it is fine.
+function whyUnreadable(o) {
+  if (isTodaysShape(o) || isVersion2Shape(o) || isFirstShape(o)) return '';
+  if (isNaN(Date.parse(o.time))) return 'its time could not be read';
+  var kind = str(o.kind).trim().toLowerCase();
+  if (REAL_KINDS.indexOf(kind) < 0) return 'its kind \'' + kind + '\' is not one of started, finished, checked-nothing-to-do';
+  return '';
+}
+
+function blankLine() {
+  return { time: null, thing: '', thingId: '', kind: '', state: '', level: 'info', who: '', where: '', message: '', detail: '', linkText: '', href: '',
+    step: null, startedAt: null, startRaw: '', neverFinished: false,
+    needsYou: false, stuck: false, resolves: false, action: '', todo: '', waiting: '', openKey: '', thread: '', resolvesThreads: [], extras: [], raw: '' };
+}
+
+// Today's shape: time, thing, thing_kind, thing_id, state, level,
+// plus optional who, where, detail, link, needs_you, stuck, resolves, and for the To do tab: action, todo, waiting.
+// The game's event log writes the same shape with its own extras, read here too: message (the reason), scaffold_name (who),
+// rule (the plain sentence), duration_ms, and kind, outcome, run_id and rule_id, which say how a step began and ended.
+function readToday(o, prevTime, raw) {
+  var l = blankLine(), tm = Date.parse(o.time), lost = isLinesLost(o);
+  l.time = isNaN(tm) ? prevTime : tm;
+  l.thing = str(o.thing).trim() || str(o.thing_id).trim() || (lost ? LINES_LOST_THING : '(no name given)');
+  l.thingId = str(o.thing_id).trim() || nameId(l.thing);
+  l.kind = str(o.thing_kind).trim().toLowerCase();
+  if (!KINDS.hasOwnProperty(l.kind) || lost) l.kind = '';   // a line about the log itself always gets the plain dot
+  if (lost) l.thing = LINES_LOST_THING;                     // and is always about "The log", whatever else the line says
+  l.state = str(o.state).trim() || (lost ? LINES_LOST_STATE : '');
+  // The same rules as the older what's-running lines: the outcome implies a level, and a written level can only make it louder.
+  var kind = str(o.kind).trim().toLowerCase(), outcome = str(o.outcome).trim().toLowerCase();
+  var closing = kind === 'finished' || kind === 'checked-nothing-to-do';
+  var noOutcome = closing && OUTCOMES.indexOf(outcome) < 0;
+  var implied = outcome === 'blocked' ? 'blocker' : (outcome === 'slow' || outcome === 'skipped' || noOutcome || lost) ? 'warning' : 'info';
+  l.level = louder(implied, normLevel(o.level));
+  l.who = str(o.who).trim() || str(o.scaffold_name).trim() || str(o.scaffold).trim();
+  l.where = str(o.where).trim(); l.message = str(o.message).trim(); l.detail = str(o.detail).trim();
+  var ruleSentence = (o.rule && typeof o.rule === 'object') ? str(o.rule.sentence).trim() : str(o.rule).trim();
+  if (ruleSentence) l.extras.push(['Rule', ruleSentence]);
+  if (noOutcome) l.extras.push(['Result', (outcome ? '"' + outcome + '" is not a result this viewer knows.' : 'The log did not say how it went.') + ' A good run must say "ok".']);
+  var tookMs = num(o.duration_ms), usualMs = num(o.usual_ms), usualFrom = str(o.usual_source).trim();
+  if (closing && tookMs !== null) l.extras.push([HOW_LONG, 'took ' + duration(tookMs / 1000) + (usualMs !== null ? ' (usually ' + duration(usualMs / 1000) + (usualFrom ? ', going by ' + usualFrom : '') + ')' : '')]);
+  if (kind === 'started' || closing) l.step = { kind: closing ? 'closing' : 'started', runId: str(o.run_id).trim(), ruleId: str(o.rule_id).trim().toLowerCase(), used: false };
+  l.linkText = str(o.link).trim(); l.href = safeHref(l.linkText);
+  l.needsYou = o.needs_you === true; l.stuck = l.needsYou && o.stuck === true; l.resolves = o.resolves === true;
+  l.action = readAction(o.action); l.todo = str(o.todo).trim(); l.waiting = str(o.waiting).trim();
+  l.openKey = l.thingId;
+  l.raw = raw;
+  return l;
+}
+
+// Version 2's shape: actor, verb, target, where, level, detail, link, kind, and a "thread" that ties a question to its answer.
+// The thing is the chat for a chat line, otherwise whatever was acted on. The state is the verb.
+var MUST_BE = { failed: 'warning', held: 'blocker' };
+function readVersion2(o, prevTime, raw) {
+  var l = blankLine(), tm = Date.parse(o.time);
+  var verb = str(o.verb).trim(), target = str(o.target).trim(), actor = str(o.actor).trim(), reason = str(o.reason).trim();
+  var isChat = str(o.kind).trim().toLowerCase() === 'chat';
+  l.time = isNaN(tm) ? prevTime : tm;
+  l.level = normLevel(o.level);
+  if (MUST_BE.hasOwnProperty(verb.toLowerCase())) l.level = louder(l.level, MUST_BE[verb.toLowerCase()]);
+  if (isChat && actor) { l.thing = actor; l.state = (verb + ' ' + target).trim(); }
+  else { l.thing = target || actor || '(no name given)'; l.state = verb; }
+  if (reason && l.level !== 'info') l.state += ': ' + reason;
+  l.thingId = nameId(l.thing);
+  l.who = actor; l.where = str(o.where).trim(); l.detail = str(o.detail).trim();
+  l.linkText = str(o.link).trim(); l.href = safeHref(l.linkText);
+  l.thread = str(o.thread).trim();
+  l.needsYou = o.needs_you === true;
+  l.resolves = o.resolves === true || verb.toLowerCase() === 'released';
+  l.resolvesThreads = [].concat(o.resolves_thread === undefined || o.resolves_thread === null ? [] : o.resolves_thread).map(str);
+  l.openKey = l.thread ? 'thread:' + l.thread : l.thingId;
+  l.raw = raw;
+  return l;
+}
+
+/* ----- one row per step -----
+   A step writes a "started" line and then a closing line. The two are shown as one row: the closing line, which remembers when it started.
+   They belong together when they carry the same run_id. Without one, the closing line must be the next line about the same thing and the same rule.
+   A start that never got its closing line stays a row of its own, and turns into a warning once it is older than STUCK_AFTER_MS.
+   Its age is measured against the newest line in the log, not the clock on the wall, so an old log reads the same on any day. */
+var STUCK_AFTER_MS = 10 * 60 * 1000;
+var HOW_LONG = 'How long';
+var STUCK_WORDS = { state: 'stuck: ', why: 'it started and never finished', started: 'Started' };
+function closingFor(list, i) {
+  var a = list[i], j, b;
+  for (j = i + 1; j < list.length; j++) {
+    b = list[j];
+    if (!b.step) continue;
+    if (a.step.runId) {
+      // Several steps of one run share its run_id, so when both lines name their rule it must be the same rule.
+      if (b.step.runId === a.step.runId && b.step.kind === 'closing' && !b.step.used && (!a.step.ruleId || !b.step.ruleId || a.step.ruleId === b.step.ruleId)) return j;
+    } else if (!b.step.runId && b.thingId === a.thingId && b.step.ruleId === a.step.ruleId) {
+      return (b.step.kind === 'closing' && !b.step.used) ? j : -1;   // only the very next line of this thing and rule can close it
+    }
+  }
+  return -1;
+}
+function startedWords(start, end) {
+  return (end !== null && dayKey(start) !== dayKey(end) ? dayName(start) + ', ' : '') + clock(start);
+}
+function joinSteps(list) {
+  var newest = null, gone = {};
+  list.forEach(function (l) { if (l.time !== null && (newest === null || l.time > newest)) newest = l.time; });
+  list.forEach(function (l, i) {
+    if (!l.step || l.step.kind !== 'started') return;
+    var j = closingFor(list, i);
+    if (j >= 0) {
+      var end = list[j], at = 0;
+      end.step.used = true; end.startedAt = l.time; end.startRaw = l.raw; gone[i] = true;
+      if (l.time !== null) {
+        while (at < end.extras.length && end.extras[at][0] !== HOW_LONG) at++;
+        end.extras.splice(at, 0, [STUCK_WORDS.started, startedWords(l.time, end.time)]);
+      }
+      if (!end.linkText && l.linkText) { end.linkText = l.linkText; end.href = l.href; }
+    } else if (l.time !== null && newest - l.time >= STUCK_AFTER_MS) {
+      l.neverFinished = true;
+      l.level = louder(l.level, 'warning');
+      l.state = STUCK_WORDS.state + (l.state || 'started');
+    }
+  });
+  return list.filter(function (l, i) { return !gone[i]; });
+}
+
+/* ----- the two oldest shapes ----- */
+
+function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
+function duration(s) {
+  if (s < 1) return 'less than a second';
+  if (s < 90) return plural(Math.round(s), 'second');
+  if (s < 5400) return plural(Math.round(s / 60), 'minute');
+  if (s < 129600) return plural(Math.round(s / 3600), 'hour');
+  return plural(Math.round(s / 86400), 'day');
+}
+var CHAT_STATE = { working: 'working', blocked: 'blocked', question: 'has a question', finished: 'finished' };
+var CHAT_LEVEL = { working: 'info', blocked: 'blocker', question: 'warning', finished: 'info' };
+var WATCH_WORDS = { 'ok': 'Back to normal.', 'slow': 'Late.', 'blocked': 'Blocking. It has waited too long.' };
+
+// "names" holds the plain name each automation gave for itself anywhere in the file.
+function readOlder(o, prevTime, raw, names) {
+  var real = !isFirstShape(o);
+  var tm = Date.parse(o.time);
+  var chat = (o.chat && typeof o.chat === 'object') ? o.chat : null;
+  var rule = (o.rule && typeof o.rule === 'object') ? o.rule : null;
+  var kind = str(o.kind).trim().toLowerCase();
+  if (kind === 'checked-nothing-to-do') kind = 'nothing to do';
+  var status = str(o.chat_status).trim().toLowerCase();
+  if (!CHAT_STATE.hasOwnProperty(status)) status = '';
+  var scaffold = str(o.scaffold).trim();
+  var plainName = str(o.scaffold_name).trim() || (scaffold && names ? str(names[scaffold.toLowerCase()]) : '');
+  var name = str(o.source).trim() || plainName || scaffold || (status ? 'chat' : '');
+  var watch = (scaffold || name).toLowerCase() === 'watcher';   // a reading of how long something has waited, not a job that ran
+  var isChat = name.toLowerCase() === 'chat';
+  var chatId = chat ? str(chat.id || chat.title) : str(o.chat_id || o.chat_title);
+  var chatTitle = chat ? str(chat.title || chat.id) : str(o.chat_title || o.chat_id);
+  var outcome = str(o.outcome).trim().toLowerCase();
+  var ruleSentence = rule ? str(rule.sentence) : (typeof o.rule === 'string' ? o.rule : '');
+  var examined = str(o.examined).trim(), stage = str(o.stage).trim();
+  var tookMs = num(o.duration_ms), usualMs = num(o.usual_ms);
+  var took = watch ? null : first(num(o.took_seconds), tookMs === null ? null : tookMs / 1000);
+  var usual = watch ? null : first(num(o.usual_seconds), usualMs === null ? null : usualMs / 1000);
+  var usualFrom = watch ? '' : str(o.usual_source).trim();
+  var waited = null, lateAfter = null;
+  if (watch) {
+    // The wait has its own two numbers. Watcher lines written before that change used the run-time names for it.
+    var w = first(num(o.waited_ms), tookMs), la = first(num(o.late_after_ms), usualMs);
+    waited = w === null ? null : w / 1000;
+    lateAfter = la === null ? null : la / 1000;
+  }
+  var implied = outcome === 'blocked' ? 'blocker' : (outcome === 'slow' || outcome === 'skipped') ? 'warning' : 'info';
+  var level, noOutcome = false;
+  if (!real) {
+    // The viewer's first shape: a written level is taken as written.
+    level = str(o.level).trim() ? normLevel(o.level) : implied !== 'info' ? implied : status ? CHAT_LEVEL[status] : 'info';
+  } else {
+    // A good run must say "ok": a closing line with no outcome, or one nobody knows, is a warning.
+    noOutcome = (kind === 'finished' || kind === 'nothing to do') && OUTCOMES.indexOf(outcome) < 0;
+    if (noOutcome) implied = 'warning';
+    // A written level can make the line louder than its outcome implies, never quieter.
+    level = louder(implied, str(o.level).trim() ? normLevel(o.level) : status ? CHAT_LEVEL[status] : 'info');
+  }
+  // The thing is the chat the line is about, or the automation itself when no chat is named. The old "message" sentence moves into the detail.
+  var who, act, asks = false, thing, state;
+  if (isChat || (!name && status)) {
+    who = chatTitle || 'A chat';
+    asks = status === 'question' || (!status && kind === 'status' && level === 'warning');
+    if (status) act = CHAT_STATE[status];
+    else if (level === 'blocker' || outcome === 'blocked') act = CHAT_STATE.blocked;
+    else if (asks) act = CHAT_STATE.question;
+    else if (stage === 'landed') act = 'landed';
+    else if (stage === 'landing check') act = 'asked to land';
+    else if (stage === 'working') act = CHAT_STATE.working;
+    else act = 'reported in';
+    thing = who; state = act;
+    if (asks && level === 'warning') level = 'info';   // a question is something for you, not a failure
+  } else {
+    who = name ? name.charAt(0).toUpperCase() + name.slice(1) : '(no name given)';
+    if (watch) act = 'checked a wait';
+    else if (kind === 'started') act = 'started';
+    else if (outcome === 'blocked') act = 'held it';
+    else if (outcome === 'slow') act = 'finished slowly';
+    else if (outcome === 'skipped') act = 'was skipped';
+    else if (noOutcome) act = 'gave no result';
+    else if (kind === 'nothing to do') act = 'found nothing to do';
+    else if (kind === 'finished') act = 'finished';
+    else if (kind === 'tripwire') act = level === 'info' ? 'checked' : 'raised a flag';
+    else act = 'reported in';
+    if (chatTitle) { thing = chatTitle; state = who + ' ' + act; } else { thing = who; state = act; }
+  }
+
+  var extras = [];
+  if (ruleSentence) extras.push(['Rule', ruleSentence]);
+  if (examined) extras.push(['Looked at', examined]);
+  if (noOutcome) extras.push(['Result', (outcome ? '"' + outcome + '" is not a result this viewer knows.' : 'The log did not say how it went.') + ' A good run must say "ok".']);
+  else if (watch && outcome) extras.push(['Result', WATCH_WORDS[outcome] || outcome]);
+  if (watch && waited !== null) extras.push(['How long', 'has been waiting ' + duration(waited) + (lateAfter !== null ? '; it counts as late after ' + duration(lateAfter) : '')]);
+  else if (took !== null) extras.push(['How long', 'took ' + duration(took) + (usual !== null ? ' (usually ' + duration(usual) + (usualFrom ? ', going by ' + usualFrom : '') + ')' : '')]);
+  if (scaffold && scaffold.toLowerCase() !== who.toLowerCase()) extras.push(['Fixed name', scaffold]);
+  var l = blankLine();
+  l.time = isNaN(tm) ? prevTime : tm;
+  l.thing = thing; l.thingId = chatId ? 'chat:' + chatId : nameId(thing); l.state = state; l.level = level;
+  l.who = who; l.where = stage ? 'Stage: ' + stage : ''; l.detail = str(o.message).trim();
+  l.linkText = str(o.link).trim(); l.href = safeHref(l.linkText);
+  l.needsYou = asks;
+  if (asks) l.action = 'Answer';   // in the oldest shapes, what waits on you is always a chat's question
+  l.older = true; l.closeKey = who + '\u0001' + chatId; l.openKey = 'older:' + l.closeKey;
+  l.calm = level === 'info' && !asks && (isChat || (kind === 'finished' && outcome === 'ok'));
+  l.extras = extras; l.raw = raw;
+  return l;
+}
+
+function badLine(why, notJson, raw, time) {
+  var l = blankLine();
+  l.bad = true; l.why = why; l.notJson = notJson; l.level = 'warning'; l.time = time;
+  l.thing = 'A line of the log'; l.thingId = 'viewer:unreadable'; l.state = 'could not be read'; l.who = 'Log viewer'; l.raw = raw;
+  return l;
+}
+function addHay(l) {
+  l.hay = [l.level === 'blocker' ? BLOCKER_WORD : l.level === 'warning' ? 'warning' : '', l.thing, shownState(l), l.state, kindInfo(l.kind).one,
+    l.who, l.message, l.detail, l.where, l.neverFinished ? STUCK_WORDS.why : '', l.linkText, l.todo, l.waiting, l.bad ? l.raw : '', l.extras.map(function (x) { return x[1]; }).join(' \n ')].join(' \n ').toLowerCase();
+  return l;
+}
 
 function parseText(text) {
-  var out = [], prevTime = null;
+  var rows = [], names = {};
   String(text).split(/\r?\n/).forEach(function (raw) {
-    if (!raw.trim()) return;
-    var o = null;
-    try { o = JSON.parse(raw); } catch (e) { o = null; }
-    var ok = o && typeof o === 'object' && !Array.isArray(o) && (o.message !== undefined || o.level !== undefined || o.source !== undefined);
-    var line;
-    if (!ok) {
-      line = { bad: true, level: 'warning', time: prevTime, chatId: '', chatTitle: '', source: 'Log viewer', message: 'Unreadable log line', raw: raw };
-    } else {
-      var tm = Date.parse(o.time);
-      var chat = (o.chat && typeof o.chat === 'object') ? o.chat : null;
-      var rule = (o.rule && typeof o.rule === 'object') ? o.rule : null;
-      line = {
-        level: normLevel(o.level), time: isNaN(tm) ? prevTime : tm,
-        chatId: chat ? str(chat.id || chat.title) : '', chatTitle: chat ? str(chat.title || chat.id) : '',
-        source: str(o.source) || '(no source given)', kind: str(o.kind), stage: str(o.stage), outcome: str(o.outcome),
-        ruleId: rule ? str(rule.id) : '', ruleSentence: rule ? str(rule.sentence) : (typeof o.rule === 'string' ? o.rule : ''),
-        examined: str(o.examined),
-        took: typeof o.took_seconds === 'number' ? o.took_seconds : null,
-        usual: typeof o.usual_seconds === 'number' ? o.usual_seconds : null,
-        message: str(o.message) || '(no message given)', raw: raw
-      };
-    }
-    if (line.time !== null) prevTime = line.time;
-    line.hay = [LEVEL_WORD[line.level], line.source, line.chatTitle, line.message, line.ruleSentence, line.examined,
-      line.stage, line.outcome, line.kind, line.bad ? line.raw : ''].join(' \n ').toLowerCase();
-    out.push(line);
+    if (!raw.trim()) return;   // blank lines are not lines: never shown, never counted
+    var o = null, why = '';
+    try { o = JSON.parse(raw); } catch (e) { o = null; why = 'it is not valid JSON'; }
+    if (!why && !(o && typeof o === 'object' && !Array.isArray(o))) why = 'it is not valid JSON for one event';
+    if (!why && !KNOWN.some(function (k) { return o[k] !== undefined; })) why = 'it has none of the fields a log line carries';
+    if (!why) why = whyUnreadable(o);
+    if (!why && str(o.scaffold).trim() && str(o.scaffold_name).trim()) names[str(o.scaffold).trim().toLowerCase()] = str(o.scaffold_name).trim();
+    rows.push({ raw: raw, o: o, why: why });
   });
-  return out;
+  var out = [], prevTime = null;
+  rows.forEach(function (r) {
+    var l;
+    if (r.why) l = badLine(r.why, r.o === null, r.raw, prevTime);
+    else if (isTodaysShape(r.o)) l = readToday(r.o, prevTime, r.raw);
+    else if (isVersion2Shape(r.o)) l = readVersion2(r.o, prevTime, r.raw);
+    else l = readOlder(r.o, prevTime, r.raw, names);
+    if (l.time !== null) prevTime = l.time;
+    out.push(l);   // kept in the order of the file, never sorted by time
+  });
+  return joinSteps(out).map(addHay);
 }
 
 /* ---------- words ---------- */
 
 function two(n) { return (n < 10 ? '0' : '') + n; }
 function clock(ms) {
-  if (ms === null) return '--:--:--';
+  if (ms === null) return '--:--';
   var d = new Date(ms);
-  return two(d.getHours()) + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds());
+  return two(d.getHours()) + ':' + two(d.getMinutes());
 }
-function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
-function duration(s) {
-  if (s < 90) return plural(Math.round(s), 'second');
-  if (s < 5400) return plural(Math.round(s / 60), 'minute');
-  return plural(Math.round(s / 360) / 10, 'hour');
-}
-function isSlow(l) {
-  return l.took !== null && l.usual !== null && l.usual > 0 && (l.outcome === 'slow' || l.took >= l.usual * 2);
-}
-var KIND_WORDS = {
-  'started': 'It started.', 'finished': 'It finished.', 'nothing to do': 'It ran and found nothing to do.',
-  'status': 'A chat reporting its own status.', 'tripwire': 'A tripwire, checked on a timer.'
-};
-var OUTCOME_WORDS = {
-  'ok': 'Fine.', 'slow': 'Passed, but slower than usual.', 'blocked': 'Held. Something needs sorting out.', 'skipped': 'Skipped.'
-};
+var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function dayKey(ms) { var d = new Date(ms); return d.getFullYear() * 10000 + d.getMonth() * 100 + d.getDate(); }
+function dayName(ms) { var d = new Date(ms); return DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()]; }
+/* ---------- for you: what is still open ---------- */
 
-/* ---------- one row ---------- */
+// Does the later line "l" close the open line "o"?
+function closes(l, o) {
+  if (l.resolves && l.openKey === o.openKey) return true;
+  if (o.thread && l.resolvesThreads.indexOf(o.thread) >= 0) return true;
+  return !!o.older && !!l.older && l.closeKey === o.closeKey && l.calm;   // oldest shapes: the same chat speaks calmly again
+}
+// A line is open when it is waiting on you and nothing later has closed it. One open item per thing: a newer ask replaces an older one.
+function findOpen() {
+  var open = [];
+  lines.forEach(function (l, i) {
+    l.open = false;
+    if (l.bad) return;
+    open = open.filter(function (x) { return !closes(l, x.line); });
+    if (l.needsYou) {
+      open = open.filter(function (x) { return x.line.openKey !== l.openKey; });
+      open.push({ i: i, line: l });
+    }
+  });
+  open.forEach(function (x) { x.line.open = true; });
+  var stuck = open.filter(function (x) { return x.line.stuck; }), rest = open.filter(function (x) { return !x.line.stuck; });
+  openList = stuck.concat(rest);   // what is stuck comes first
+}
+
+// What a thing's name opens: the link on the line that is waiting on you if there is one, otherwise the latest link any of its lines carries.
+function findLinks() {
+  linkOf = {};
+  lines.forEach(function (l) { if (!l.bad && l.href) linkOf[l.thingId] = l.href; });
+  openList.forEach(function (x) { if (x.line.href) linkOf[x.line.thingId] = x.line.href; });
+}
+function hrefFor(l) { return l.bad ? '' : (l.href || linkOf[l.thingId] || ''); }
+function opener(href, cls, words) {
+  var a = el('a', cls, words);
+  a.href = href;              // already checked: a web address or a file path, nothing else
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  return a;
+}
+
+/* ---------- the To do tab ---------- */
+
+// Putting a row away is remembered by the thing and the time it was asked, so a fresh ask about the same thing shows up again.
+var AWAY_KEY = 'logviewer.putaway';
+function todoKey(l) { return l.openKey + '@' + (l.time === null ? '' : l.time); }
+function loadAway() {
+  away = {};
+  try {
+    var v = JSON.parse(window.localStorage.getItem(AWAY_KEY) || '[]');
+    if (Array.isArray(v)) v.forEach(function (k) { if (typeof k === 'string') away[k] = true; });
+  } catch (e) { away = {}; }
+}
+function saveAway() {
+  try { window.localStorage.setItem(AWAY_KEY, JSON.stringify(Object.keys(away))); } catch (e) { /* it still works until the page is closed */ }
+}
+
+function todoRow(l, isAway) {
+  var li = el('li', 'td-row'), href = hrefFor(l), main;
+  if (href) { main = opener(href, 'td-main', null); li.className += ' can'; }
+  else main = el('div', 'td-main');
+  main.appendChild(el('span', 'td-act', actionFor(l)));
+  var what = el('span', 'td-what');
+  what.appendChild(el('span', 'td-name', l.todo || l.thing));
+  if (l.stuck && l.waiting && !isAway) what.appendChild(el('span', 'td-sub', l.waiting));
+  if (!href) what.appendChild(el('span', 'td-sub', TODO_WORDS.noLink));
+  main.appendChild(what);
+  li.appendChild(main);
+  var b = el('button', 'td-put', isAway ? TODO_WORDS.back : TODO_WORDS.put);
+  b.type = 'button';
+  b.setAttribute('data-key', todoKey(l));
+  b.setAttribute('aria-label', (isAway ? TODO_WORDS.back : TODO_WORDS.put) + ': ' + actionFor(l) + ' ' + (l.todo || l.thing));
+  li.appendChild(b);
+  return li;
+}
+function renderTodo() {
+  var box = $('todo-in');
+  box.textContent = '';
+  if (!openList.length) { box.appendChild(el('p', 'td-none', TODO_WORDS.none)); return; }
+  var live = [], put = [];
+  openList.forEach(function (x) { (away[todoKey(x.line)] ? put : live).push(x.line); });
+  function group(words, list) {
+    if (!list.length) return;
+    box.appendChild(el('h2', 'td-h', words));
+    var ul = el('ul', 'td-list');
+    list.forEach(function (l) { ul.appendChild(todoRow(l, false)); });
+    box.appendChild(ul);
+  }
+  group(TODO_WORDS.stuck, live.filter(function (l) { return l.stuck; }));
+  group(TODO_WORDS.free, live.filter(function (l) { return !l.stuck; }));
+  if (put.length) {
+    var sec = el('div', 'td-away'), t = el('button');
+    t.type = 'button'; t.id = 'td-away-btn';
+    t.setAttribute('aria-expanded', awayOpen ? 'true' : 'false');
+    var tw = el('span', 'tw', '›');
+    tw.setAttribute('aria-hidden', 'true');
+    t.appendChild(tw);
+    t.appendChild(document.createTextNode(TODO_WORDS.put + ' (' + put.length + ')'));
+    sec.appendChild(t);
+    if (awayOpen) {
+      var ul = el('ul', 'td-list');
+      put.forEach(function (l) { ul.appendChild(todoRow(l, true)); });
+      sec.appendChild(ul);
+    }
+    box.appendChild(sec);
+  }
+  box.appendChild(el('p', 'td-note', TODO_WORDS.note));
+}
+$('todo-in').addEventListener('click', function (ev) {
+  var b = ev.target.closest ? ev.target.closest('button') : null;
+  if (!b) return;
+  if (b.id === 'td-away-btn') {
+    awayOpen = !awayOpen;
+    renderTodo();
+    $('td-away-btn').focus();
+    return;
+  }
+  var key = b.getAttribute('data-key');
+  if (!key) return;
+  // where the keyboard goes next: the row that takes this one's place, or the "Put away" group
+  var wasAway = !!away[key];
+  function sameGroup() {
+    return Array.prototype.filter.call($('todo-in').querySelectorAll('.td-put'), function (x) { return !!away[x.getAttribute('data-key')] === wasAway; });
+  }
+  var at = sameGroup().indexOf(b);
+  if (wasAway) delete away[key]; else away[key] = true;
+  saveAway();
+  renderTodo();
+  var left = sameGroup(), next = left.length ? left[Math.min(Math.max(at, 0), left.length - 1)] : null;
+  (next || $('td-away-btn') || $('view-todo')).focus({ preventScroll: true });
+});
+
+/* ---------- the two tabs ---------- */
+
+var TAB_KEY = 'logviewer.tab';
+var TAB_HASH = { log: '#log', todo: '#to-do' };
+function tabFromHash() {
+  var h = '';
+  try { h = String(window.location.hash).toLowerCase(); } catch (e) { h = ''; }
+  return h === TAB_HASH.log ? 'log' : h === TAB_HASH.todo ? 'todo' : '';
+}
+var keptTop = 0;   // where the log was scrolled to when you left it
+function setTab(name, remember) {
+  if (tab === 'log' && name === 'todo') keptTop = logEl.scrollTop;
+  var back = tab !== 'log' && name !== 'todo';
+  tab = name === 'todo' ? 'todo' : 'log';
+  $('view-log').hidden = tab !== 'log';
+  $('view-todo').hidden = tab !== 'todo';
+  $('tab-log').setAttribute('aria-selected', tab === 'log' ? 'true' : 'false');
+  $('tab-todo').setAttribute('aria-selected', tab === 'todo' ? 'true' : 'false');
+  if (remember) {
+    try { window.localStorage.setItem(TAB_KEY, tab); } catch (e) { /* not remembered, and that is fine */ }
+    if (tabFromHash() !== tab) {
+      try { window.history.replaceState(null, '', TAB_HASH[tab]); }
+      catch (e) { try { window.location.hash = TAB_HASH[tab]; } catch (e2) { /* the address stays as it was */ } }
+    }
+  }
+  if (tab === 'log') { if (follow) toBottom(); else if (back) logEl.scrollTop = keptTop; updateJump(); }
+}
+function firstTab() {
+  var t = tabFromHash();
+  if (!t) { try { t = window.localStorage.getItem(TAB_KEY) || ''; } catch (e) { t = ''; } }
+  return t === 'todo' ? 'todo' : 'log';
+}
+$('tab-log').addEventListener('click', function () { setTab('log', true); });
+$('tab-todo').addEventListener('click', function () { setTab('todo', true); });
+$('tabs').addEventListener('keydown', function (ev) {
+  if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+  ev.preventDefault();
+  setTab(tab === 'log' ? 'todo' : 'log', true);
+  $(tab === 'log' ? 'tab-log' : 'tab-todo').focus();
+});
+window.addEventListener('hashchange', function () { var t = tabFromHash(); if (t && t !== tab) setTab(t, true); });
+
+function updateCaption() {
+  var c = $('caption');
+  if (mode === 'none') { c.textContent = 'No log is loaded.'; return; }
+  if (mode === 'live') {
+    c.textContent = liveReadAt === null ? 'Looking for your log.' : 'Following your log. Last read ' + agoWords(liveReadAt) + '.';
+    return;
+  }
+  if (mode === 'file') {
+    var s = Math.round((Date.now() - openedAt) / 1000), bad = 0;
+    lines.forEach(function (l) { if (l.bad) bad++; });
+    c.textContent = 'File: ' + fileName + ', opened ' + (s < 60 ? 'just now' : duration(s) + ' ago') + '. It is not re-read.' +
+      (bad ? ' ' + plural(bad, 'line') + ' could not be read.' : '');
+    return;
+  }
+  var a = null, b = null;
+  lines.forEach(function (l) { if (l.time === null) return; if (a === null || l.time < a) a = l.time; if (b === null || l.time > b) b = l.time; });
+  var span = '';
+  if (a !== null) {
+    var da = new Date(a), db = new Date(b);
+    if (dayKey(a) === dayKey(b)) span = ' from ' + db.getDate() + ' ' + MONTHS[db.getMonth()];
+    else span = ' from ' + da.getDate() + (da.getMonth() === db.getMonth() ? '' : ' ' + MONTHS[da.getMonth()]) + ' to ' + db.getDate() + ' ' + MONTHS[db.getMonth()];
+  }
+  c.textContent = 'The log' + span;
+}
+setInterval(function () { if (mode === 'file') updateCaption(); }, 30000);
+setInterval(function () { if (mode === 'live') updateCaption(); }, 1000);
+
+/* ---------- rows ---------- */
 
 function matches(l) {
-  if (!filters[l.level]) return false;
-  if (filters.chat && l.chatId !== filters.chat) return false;
-  if (filters.source && l.source !== filters.source) return false;
+  if (filters.show === 'you' ? !l.open : (filters.show && l.level !== filters.show)) return false;
+  if (filters.kind !== null && l.kind !== filters.kind) return false;
+  if (filters.thing !== null && l.thingId !== filters.thing) return false;
   if (filters.q && l.hay.indexOf(filters.q) < 0) return false;
   return true;
 }
 
-function buildMore(l) {
-  var more = el('div', 'more');
+function linkTo(l) {
+  var a = opener(l.href, '', linkWords(l.linkText));
+  a.title = l.linkText;
+  return a;
+}
+// The opened detail: a small table, label on the left, value on the right. Empty ones are left out.
+function factsFor(l) {
   var dl = el('dl');
-  function add(k, v, id) {
+  function add(k, v, node) {
     dl.appendChild(el('dt', '', k));
-    var dd = el('dd', '', v);
-    if (id) { dd.appendChild(document.createTextNode(' ')); dd.appendChild(el('span', 'id', '(rule "' + id + '")')); }
+    var dd = el('dd', '', node ? null : v);
+    if (node) dd.appendChild(node);
     dl.appendChild(dd);
   }
   if (l.bad) {
-    add('What happened', 'This line of the log file could not be read. It may be half-written or damaged.');
-    dl.appendChild(el('dt', '', 'Raw text'));
-    var dd = el('dd'); dd.appendChild(el('pre', '', l.raw)); dl.appendChild(dd);
-    more.appendChild(dl);
-    return more;
+    add('Why', 'This line of the log file could not be read' + (l.why && !l.notJson ? ': ' + l.why + '.' : '. It may be half-written or damaged.'));
+    add('Raw text', '', el('pre', '', l.raw));
+    return dl;
   }
-  var automation = l.source.toLowerCase() !== 'chat';
-  if (l.ruleSentence) add('Rule', l.ruleSentence, l.ruleId);
-  else if (automation) add('Rule', 'The log did not say which rule caused this.');
-  if (l.examined) add('What it looked at', l.examined);
-  else if (automation && l.kind !== 'started') add('What it looked at', 'The log did not say.');
-  if (l.kind) add('What this line is', KIND_WORDS[l.kind] || l.kind);
-  if (l.outcome) add('Result', OUTCOME_WORDS[l.outcome] || l.outcome);
-  if (l.stage) add('Stage of the work', l.stage);
-  if (l.took !== null) add('How long', 'took ' + duration(l.took) + (l.usual !== null ? ' (usually ' + duration(l.usual) + ')' : ''));
-  add('From', automation ? l.source : 'the chat itself');
-  add('About', l.chatTitle ? 'the chat "' + l.chatTitle + '"' : 'no single chat');
-  add('When', l.time === null ? 'The log did not give a time.' : new Date(l.time).toLocaleString());
-  more.appendChild(dl);
+  if (l.kind === 'research' && l.state) add('Read by', l.state);   // for research, the state is the chat that read the page
+  if (l.who) add('Who', l.who);
+  if (l.where) add('Where', l.where);
+  if (l.neverFinished) add('Why', STUCK_WORDS.why);
+  if (l.message) add(l.level !== 'info' && !l.neverFinished ? 'Why' : 'Detail', l.message);   // on a line that went wrong, the message is the reason
+  if (l.detail) add('Detail', l.detail);
+  l.extras.forEach(function (x) { add(x[0], x[1]); });
+  if (l.linkText) { if (l.href) add('Link', '', linkTo(l)); else add('Link', l.linkText); }
+  if (!dl.firstChild) add('Detail', 'Nothing more was written down.');
+  return dl;
+}
+// At the top of the opened detail: "Open" when the thing has something to open, and "Show its history" for all of its lines.
+function buildMore(group) {
+  var more = el('div', 'more'), last = lines[group[group.length - 1]];
+  if (!last.bad) {
+    var acts = el('div', 'acts'), href = hrefFor(last);
+    if (href) acts.appendChild(opener(href, '', 'Open'));
+    if (filters.thing !== last.thingId) {
+      var h = el('button', 'hist', 'Show its history');
+      h.type = 'button';
+      h.setAttribute('data-thing', last.thingId);
+      acts.appendChild(h);
+    }
+    if (acts.firstChild) more.appendChild(acts);
+  }
+  group.forEach(function (i) {
+    var one = el('div', 'one');
+    if (group.length > 1) one.appendChild(el('div', 'at', clock(lines[i].time)));
+    one.appendChild(factsFor(lines[i]));
+    more.appendChild(one);
+  });
   return more;
 }
 
-function buildRow(l, i, isNew) {
-  var row = el('div', 'row ' + l.level + (isNew ? ' new' : ''));
-  row.setAttribute('data-i', i);
-  var b = el('button', 'line');
-  b.type = 'button';
-  b.setAttribute('aria-expanded', 'false');
-  b.appendChild(el('span', 't', clock(l.time)));
-  b.appendChild(el('span', 'lv', LEVEL_WORD[l.level]));
-  b.appendChild(el('span', 'src', l.source));
-  b.appendChild(el('span', 'chat' + (l.chatTitle ? '' : ' none'), l.chatTitle || '-'));
-  var msg = el('span', 'msg', l.message);
-  if (!l.bad && isSlow(l)) msg.appendChild(el('span', 'slow', ' (usually ' + duration(l.usual) + ', took ' + duration(l.took) + ')'));
-  b.appendChild(msg);
-  row.appendChild(b);
-  if (expanded[i]) openRow(row, l);
+// A group is one row: usually one line, or several in a row that say the same thing about the same thing.
+var groups = [];
+function buildRow(group) {
+  var l = lines[group[group.length - 1]];          // the latest one gives the time
+  var row = el('div', 'row' + (l.level !== 'info' ? ' ' + l.level : ''));
+  row.setAttribute('data-k', group[0]);
+  var line = el('div', 'line');
+  var t = el('span', 't', clock(l.time));
+  if (l.open) t.insertBefore(marker(l), t.firstChild);   // the marker sits at the row's left edge, apart from the words
+  line.appendChild(t);
+  line.appendChild(icon(l.kind));
+  var thing = el('span', 'thing');
+  var href = hrefFor(l);
+  if (href) {
+    var na = opener(href, 'name', l.thing);   // the name opens the thing itself
+    na.title = 'Open in a new tab';
+    thing.appendChild(na);
+  } else thing.textContent = l.thing;         // nothing to open: plain words
+  line.appendChild(thing);
+  var state = el('span', 'state');
+  if (l.level === 'blocker') state.appendChild(el('span', 'lv', BLOCKER_WORD));
+  else if (l.level === 'warning') {
+    var mark = el('span', 'mark', FAIL_MARK);
+    mark.setAttribute('aria-hidden', 'true');
+    state.appendChild(mark);
+    state.appendChild(el('span', 'sr', 'Warning: '));
+  }
+  state.appendChild(document.createTextNode(shownState(l)));
+  if (group.length > 1) {
+    var x = el('span', 'times', '×' + group.length);
+    x.title = group.length + ' times in a row';
+    state.appendChild(x);
+  }
+  line.appendChild(state);
+  var chev = el('button', 'chev', '›');
+  chev.type = 'button';
+  chev.setAttribute('aria-expanded', 'false');
+  chev.setAttribute('aria-label', 'Detail for ' + l.thing + ', ' + shownState(l));
+  line.appendChild(chev);
+  row.appendChild(line);
+  if (expanded[group[0]]) openRow(row, group);
   return row;
 }
-function openRow(row, l) {
+function openRow(row, group) {
   row.classList.add('open');
-  row.firstChild.setAttribute('aria-expanded', 'true');
-  row.appendChild(buildMore(l));
+  row.querySelector('.chev').setAttribute('aria-expanded', 'true');
+  row.appendChild(buildMore(group));
 }
-logEl.addEventListener('click', function (ev) {
-  var b = ev.target.closest ? ev.target.closest('.line') : null;
-  if (!b) return;
-  var row = b.parentNode, i = +row.getAttribute('data-i');
-  if (expanded[i]) {
-    delete expanded[i];
+function groupOf(k) {
+  for (var g = 0; g < groups.length; g++) if (groups[g][0] === k) return groups[g];
+  return null;
+}
+rowsEl.addEventListener('click', function (ev) {
+  if (!ev.target.closest) return;
+  if (ev.target.closest('.thing a')) return;                          // the name is a link: let it open, and leave the row as it is
+  var hist = ev.target.closest('.more .hist');
+  if (hist) { showThing(hist.getAttribute('data-thing')); return; }   // every line of this thing, in order
+  var line = ev.target.closest('.line');
+  if (!line) return;
+  var sel = window.getSelection ? String(window.getSelection()) : '';
+  if (sel && !ev.target.closest('.chev')) return;                     // selecting text on a line does not open it
+  var row = line.parentNode, k = +row.getAttribute('data-k');
+  if (expanded[k]) {
+    delete expanded[k];
     row.classList.remove('open');
-    b.setAttribute('aria-expanded', 'false');
-    if (row.lastChild !== b) row.removeChild(row.lastChild);
+    row.querySelector('.chev').setAttribute('aria-expanded', 'false');
+    var more = row.querySelector('.more');
+    if (more) row.removeChild(more);
   } else {
-    expanded[i] = true;
-    openRow(row, lines[i]);
-    if (follow) toBottom();
+    expanded[k] = true;
+    openRow(row, groupOf(k));
+    row.scrollIntoView({ block: 'nearest' });   // keep the line you clicked, and what opened under it, on screen
   }
 });
-
-/* ---------- the list ---------- */
 
 function toBottom() { logEl.scrollTop = logEl.scrollHeight; }
 
+function emptyWords() {
+  var onlyShow = filters.kind === null && filters.thing === null && !filters.q;
+  if (onlyShow && filters.show === 'blocker') return 'No blockers.';
+  if (onlyShow && filters.show === 'warning') return 'No warnings.';
+  if (onlyShow && filters.show === 'you') return 'Nothing for you.';
+  return 'No lines match. Clear the search, or choose Everything.';
+}
 function render() {
-  logEl.textContent = '';
-  var shown = [];
-  for (var i = 0; i < lines.length; i++) if (matches(lines[i])) shown.push(i);
-  var from = Math.max(0, shown.length - MAX_ROWS);
-  if (from > 0) logEl.appendChild(el('div', 'note', 'Only the newest ' + MAX_ROWS + ' matching lines are drawn. Narrow the filters to see older ones.'));
+  rowsEl.textContent = '';
+  groups = [];
+  var prev = null;
+  for (var i = 0; i < lines.length; i++) {
+    var l = lines[i];
+    if (!matches(l)) continue;
+    var p = prev === null ? null : lines[prev];
+    var same = p !== null && p.thingId === l.thingId && shownState(p) === shownState(l) && p.level === l.level && p.open === l.open &&
+      !l.bad && !(prev < sinceIndex && i >= sinceIndex) && (l.time === null || p.time === null || dayKey(l.time) === dayKey(p.time));
+    if (same) groups[groups.length - 1].push(i); else groups.push([i]);
+    prev = i;
+  }
+  var from = Math.max(0, groups.length - MAX_ROWS);
   var frag = document.createDocumentFragment();
-  for (var k = from; k < shown.length; k++) frag.appendChild(buildRow(lines[shown[k]], shown[k], false));
-  logEl.appendChild(frag);
-  if (!lines.length) logEl.appendChild(el('div', 'note', 'The log is empty.'));
-  else if (!shown.length) logEl.appendChild(el('div', 'note', 'No lines match these filters.'));
-  placeDivider();
-  updateCount(shown.length);
+  if (from > 0) frag.appendChild(el('div', 'note', 'Only the newest ' + MAX_ROWS + ' rows are drawn. Search to see older ones.'));
+  var day = null;
+  for (var g = from; g < groups.length; g++) {
+    var firstLine = lines[groups[g][0]];
+    if (firstLine.time !== null && dayKey(firstLine.time) !== day) {
+      day = dayKey(firstLine.time);
+      frag.appendChild(el('div', 'day', dayName(firstLine.time)));
+    }
+    if (sinceIndex > 0 && groups[g][0] >= sinceIndex && (g === from || groups[g - 1][0] < sinceIndex)) {
+      var s = el('div', 'since', 'New since you last looked');
+      s.setAttribute('role', 'separator');
+      frag.appendChild(s);
+    }
+    frag.appendChild(buildRow(groups[g]));
+  }
+  rowsEl.appendChild(frag);
+  if (mode === 'none') rowsEl.appendChild(el('div', 'note', 'There is no log to show. The file data/real-log.js is missing or could not be read. To look at a log anyway, choose "Open a log file" from the ⋯ menu, or drop the file onto this window.'));
+  else if (!lines.length && !(mode === 'live' && liveReadAt === null)) rowsEl.appendChild(el('div', 'note', 'The log is empty.'));
+  else if (!groups.length) rowsEl.appendChild(el('div', 'note', emptyWords()));
   if (follow) toBottom();
   updateJump();
 }
 
-var divider = el('div', 'divider');
-divider.setAttribute('role', 'separator');
-divider.appendChild(el('span', 'dtext'));
-var seenBtn = el('button', '', 'Mark as seen');
-seenBtn.type = 'button';
-seenBtn.id = 'seen';
-seenBtn.title = 'Clears this divider. Lines that arrive afterwards will sit below a new one.';
-divider.appendChild(seenBtn);
-
-function placeDivider() {
-  if (seen >= lines.length) {
-    if (divider.parentNode) divider.parentNode.removeChild(divider);
-    return;
-  }
-  var b = 0, w = 0, n = lines.length - seen;
-  for (var i = seen; i < lines.length; i++) { if (lines[i].level === 'blocker') b++; else if (lines[i].level === 'warning') w++; }
-  var before = null, rows = logEl.children;
-  for (var r = rows.length - 1; r >= 0; r--) {
-    var di = rows[r].getAttribute('data-i');
-    if (di === null) continue;
-    if (+di >= seen) before = rows[r]; else break;
-  }
-  var text = 'Since you last looked: ' + plural(n, 'new line') + ', ' + plural(b, 'blocker') + ', ' + plural(w, 'warning');
-  if (!before) text += ' (hidden by the filters)';
-  divider.firstChild.textContent = text;
-  if (divider.parentNode !== logEl || divider.nextSibling !== before) logEl.insertBefore(divider, before);
-}
-
-var shownCount = 0;
-function updateCount(n) {
-  if (n !== undefined) shownCount = n;
-  $('count').textContent = 'showing ' + shownCount + ' of ' + plural(lines.length, 'line');
-}
-
-function addLine(l) {
-  var i = lines.length;
-  lines.push(l);
-  if (matches(l)) {
-    var note = logEl.querySelector('.note');
-    if (note && shownCount === 0) note.parentNode.removeChild(note);
-    logEl.appendChild(buildRow(l, i, true));
-    shownCount++;
-  }
-  placeDivider();
-  updateCount();
-  updateStrip();
-  updateSelects();
-  if (follow) toBottom();
-  updateJump();
-}
-
-/* ---------- follow ---------- */
+/* ---------- follow the newest ---------- */
 
 logEl.addEventListener('scroll', function () {
+  if (tab !== 'log') return;
   follow = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 24;
   updateJump();
 });
-function updateJump() { $('jump').hidden = follow; }
+function updateJump() { $('jump').hidden = follow || logEl.scrollHeight <= logEl.clientHeight; }
 $('jump').addEventListener('click', function () { follow = true; toBottom(); updateJump(); });
 window.addEventListener('resize', function () { if (follow) toBottom(); });
 
-/* ---------- chat strip ---------- */
-
-function chatStatus(l, newest) {
-  var age = (l.time !== null && newest !== null) ? Math.max(0, Math.round((newest - l.time) / 60000)) : 0;
-  var word, level = l.level;
-  if (l.level === 'blocker' || l.outcome === 'blocked') { word = 'blocked'; level = 'blocker'; }
-  else if (/quiet/i.test(l.source) && l.kind === 'tripwire') word = 'quiet';
-  else if (l.kind === 'status' && l.level === 'warning') word = 'has a question';
-  else if (l.stage === 'landed') word = 'landed';
-  else if (l.stage === 'landing check') word = 'landing check';
-  else if (age >= QUIET_MINUTES) word = 'quiet';
-  else word = 'working';
-  return { word: word, level: level, age: age };
-}
-
-function updateStrip() {
-  var order = [], last = {}, newest = null;
-  lines.forEach(function (l) {
-    if (l.time !== null && (newest === null || l.time > newest)) newest = l.time;
-    if (!l.chatId || l.bad) return;
-    if (!last[l.chatId]) order.push(l.chatId);
-    last[l.chatId] = l;
-  });
-  if (!stripEl.firstChild) stripEl.appendChild(el('span', 'label', 'Chats:'));
-  Object.keys(chips).forEach(function (id) {
-    if (!last[id]) { stripEl.removeChild(chips[id]); delete chips[id]; }
-  });
-  order.forEach(function (id) {
-    var l = last[id], s = chatStatus(l, newest), c = chips[id];
-    if (!c) {
-      c = chips[id] = el('button', 'chip');
-      c.type = 'button';
-      c.setAttribute('data-chat', id);
-      c.appendChild(el('span', 'nm'));
-      c.appendChild(el('span', 'st'));
-      c.appendChild(el('span', 'age'));
-      stripEl.appendChild(c);
-    }
-    c.className = 'chip ' + s.level;
-    c.children[0].textContent = l.chatTitle + ': ';
-    c.children[1].textContent = s.word;
-    c.children[2].textContent = s.age >= 5 ? ' · ' + s.age + ' min' : '';
-    c.title = 'Latest line: "' + l.message + '"' + (s.age >= 5 ? ' That was ' + plural(s.age, 'minute') + ' before the newest line in the log.' : '') + ' Click to show only this chat.';
-    c.setAttribute('aria-pressed', filters.chat === id ? 'true' : 'false');
-  });
-  if (!order.length && !stripEl.querySelector('.none')) stripEl.appendChild(el('span', 'label none', 'none in this log yet'));
-  else if (order.length) { var nn = stripEl.querySelector('.none'); if (nn) stripEl.removeChild(nn); }
-}
-stripEl.addEventListener('click', function (ev) {
-  var c = ev.target.closest ? ev.target.closest('.chip') : null;
-  if (!c) return;
-  var id = c.getAttribute('data-chat');
-  filters.chat = filters.chat === id ? '' : id;
-  syncControls();
-  render();
-});
-
 /* ---------- filters ---------- */
 
-function fillSelect(sel, firstLabel, items, value) {
-  var sig = items.map(function (x) { return x[0]; }).join('\u0001');
-  if (sel._sig === sig) { sel.value = value; return; }
-  sel._sig = sig;
-  sel.textContent = '';
-  var o = el('option', '', firstLabel); o.value = ''; sel.appendChild(o);
-  items.forEach(function (x) { var p = el('option', '', x[1]); p.value = x[0]; sel.appendChild(p); });
-  sel.value = value;
-}
-function updateSelects() {
-  var chats = [], cs = {}, sources = [], ss = {};
-  lines.forEach(function (l) {
-    if (l.chatId && !cs[l.chatId]) { cs[l.chatId] = 1; chats.push([l.chatId, l.chatTitle]); }
-    if (!ss[l.source]) { ss[l.source] = 1; sources.push([l.source, l.source === 'chat' ? 'chat (a chat’s own status)' : l.source]); }
+// The row of kind icons. Only kinds that are in this log are offered.
+function updateKinds() {
+  var box = $('kinds'), have = {};
+  lines.forEach(function (l) { if (!l.bad) have[l.kind] = 1; });
+  var kinds = KIND_ORDER.filter(function (k) { return have[k]; });
+  box.textContent = '';
+  box.hidden = kinds.length < 2;
+  if (box.hidden) { filters.kind = null; return; }
+  kinds.forEach(function (k) {
+    var b = el('button'), info = kindInfo(k);
+    b.type = 'button';
+    b.setAttribute('data-kind', k);
+    b.setAttribute('aria-pressed', 'false');
+    b.setAttribute('aria-label', 'Show only: ' + info.many);
+    setTip(b, info.many);
+    b.appendChild(icon(k, false));
+    box.appendChild(b);
   });
-  sources.sort(function (a, b) { return a[1].toLowerCase() < b[1].toLowerCase() ? -1 : 1; });
-  fillSelect($('fchat'), 'All chats', chats, filters.chat);
-  fillSelect($('fsource'), 'All automations', sources, filters.source);
 }
-function syncControls() {
-  var btns = document.querySelectorAll('.lvbtn');
-  for (var i = 0; i < btns.length; i++) btns[i].setAttribute('aria-pressed', filters[btns[i].getAttribute('data-level')] ? 'true' : 'false');
-  $('fchat').value = filters.chat;
-  $('fsource').value = filters.source;
-  if ($('q').value.trim().toLowerCase() !== filters.q) $('q').value = filters.q;
-  Object.keys(chips).forEach(function (id) { chips[id].setAttribute('aria-pressed', filters.chat === id ? 'true' : 'false'); });
-}
-function changed() { syncControls(); render(); }
-Array.prototype.forEach.call(document.querySelectorAll('.lvbtn'), function (b) {
-  b.addEventListener('click', function () { var lv = b.getAttribute('data-level'); filters[lv] = !filters[lv]; changed(); });
-});
-$('fchat').addEventListener('change', function () { filters.chat = this.value; changed(); });
-$('fsource').addEventListener('change', function () { filters.source = this.value; changed(); });
-$('q').addEventListener('input', function () { filters.q = this.value.trim().toLowerCase(); render(); });
-$('clear').addEventListener('click', function () {
-  filters = { blocker: true, warning: true, info: true, chat: '', source: '', q: '' };
-  $('q').value = '';
+$('kinds').addEventListener('click', function (ev) {
+  var b = ev.target.closest ? ev.target.closest('button') : null;
+  if (!b) return;
+  var k = b.getAttribute('data-kind');
+  filters.kind = filters.kind === k ? null : k;   // click the marked one again to clear it
   changed();
 });
 
-/* ---------- since you last looked ---------- */
-
-function markSeen() { seen = lines.length; placeDivider(); }
-seenBtn.addEventListener('click', function () { markSeen(); logEl.focus(); });
-window.addEventListener('blur', markSeen);   // lines that arrive while you are away land below the divider
-
-/* ---------- freshness stamp ---------- */
-
-function ago(ms) {
-  var s = Math.max(0, Math.round((Date.now() - ms) / 1000));
-  return s < 120 ? plural(s, 'second') + ' ago' : s < 7200 ? plural(Math.round(s / 60), 'minute') + ' ago' : plural(Math.round(s / 3600), 'hour') + ' ago';
+function thingLine(id) {
+  for (var i = lines.length - 1; i >= 0; i--) if (lines[i].thingId === id) return lines[i];
+  return null;
 }
-function tickStamp() {
-  var st = $('stamp'), stale = Date.now() - lastRead > 20000;
-  if (mode === 'file') {
-    st.textContent = 'Opened the file: ' + ago(lastRead) + ' (it is not re-read)';
-    st.className = '';
-  } else {
-    st.textContent = 'Last read the log: ' + ago(lastRead) + (paused ? ' (paused)' : !queue.length ? ' (replay finished)' : '');
-    st.className = stale ? 'stale' : '';
+function syncControls() {
+  $('f-all').setAttribute('aria-pressed', filters.show === '' ? 'true' : 'false');
+  $('f-warn').setAttribute('aria-pressed', filters.show === 'warning' ? 'true' : 'false');
+  $('f-block').setAttribute('aria-pressed', filters.show === 'blocker' ? 'true' : 'false');
+  $('f-you').setAttribute('aria-pressed', filters.show === 'you' ? 'true' : 'false');
+  Array.prototype.forEach.call($('kinds').querySelectorAll('button'), function (b) {
+    b.setAttribute('aria-pressed', b.getAttribute('data-kind') === filters.kind ? 'true' : 'false');
+  });
+  if ($('q').value.trim().toLowerCase() !== filters.q) $('q').value = filters.q;
+  var l = filters.thing === null ? null : thingLine(filters.thing);
+  $('chipbar').hidden = !l;
+  if (l) {
+    $('chip-name').textContent = l.thing;
+    $('chip-ic').textContent = '';
+    $('chip-ic').appendChild(icon(l.kind));
   }
 }
-setInterval(tickStamp, 1000);
-
-/* ---------- sample replay ---------- */
-
-function stopTimer() { if (timer) { clearTimeout(timer); timer = null; } }
-function schedule() {
-  stopTimer();
-  if (mode !== 'sample' || paused || !queue.length) return;
-  timer = setTimeout(function () {
-    timer = null;
-    lastRead = Date.now();
-    addLine(queue.shift());
-    updateReplayButtons();
-    tickStamp();
-    schedule();
-  }, 2000 + Math.random() * 2000);
+function changed() { follow = true; syncControls(); render(); }
+// Show one thing's lines, in order, and nothing else. The other filters are cleared so none of its lines are hidden.
+function showThing(id) {
+  filters = { show: '', kind: null, thing: id, q: '' };
+  expanded = {};
+  changed();
+  $('chip').focus({ preventScroll: true });
 }
-function updateReplayButtons() {
-  var p = $('pause');
-  p.hidden = mode !== 'sample';
-  p.disabled = mode === 'sample' && !queue.length;
-  p.textContent = paused ? 'Resume' : 'Pause';
-  $('restart').textContent = mode === 'sample' ? 'Restart replay' : 'Back to the sample';
-  var m = $('mode');
-  m.textContent = mode === 'sample' ? 'Sample data, made up' : 'File: ' + fileName;
-  m.className = mode === 'sample' ? '' : 'real';
-}
-function reset(newLines) {
-  stopTimer();
-  lines = newLines; expanded = {}; seen = lines.length; follow = true; lastRead = Date.now();
-  if (filters.chat && !lines.some(function (l) { return l.chatId === filters.chat; })) filters.chat = '';
-  if (filters.source && !lines.some(function (l) { return l.source === filters.source; })) filters.source = '';
-  updateStrip(); updateSelects(); syncControls(); render(); updateReplayButtons(); tickStamp();
-}
-function startSample() {
-  var all = parseText($('sample-log').textContent);
-  var newest = null;
-  all.forEach(function (l) { if (l.time !== null && (newest === null || l.time > newest)) newest = l.time; });
-  var shift = newest === null ? 0 : Date.now() - newest;   // move the evening so it ends about now
-  all.forEach(function (l) { if (l.time !== null) l.time += shift; });
-  var first = Math.round(all.length * 2 / 3);
-  mode = 'sample'; paused = false; fileName = '';
-  queue = all.slice(first);
-  reset(all.slice(0, first));
-  schedule();
-}
-$('pause').addEventListener('click', function () {
-  paused = !paused;
-  updateReplayButtons(); tickStamp(); schedule();
-});
-$('restart').addEventListener('click', startSample);
+$('chip').addEventListener('click', function () { filters.thing = null; changed(); logEl.focus({ preventScroll: true }); });
+$('f-all').addEventListener('click', function () { filters.show = ''; changed(); });
+$('f-warn').addEventListener('click', function () { filters.show = 'warning'; changed(); });
+$('f-block').addEventListener('click', function () { filters.show = 'blocker'; changed(); });
+$('f-you').addEventListener('click', function () { filters.show = 'you'; changed(); });
+$('q').addEventListener('input', function () { filters.q = this.value.trim().toLowerCase(); follow = true; render(); });
 
-/* ---------- opening a real file ---------- */
+/* ---------- showing a log ---------- */
 
+// "New since you last looked": remembers how many lines this log had last time. Quietly does nothing if the browser will not keep it.
+function sinceLastLook(key, count) {
+  var was = -1;
+  try {
+    var v = window.localStorage.getItem('logviewer3.seen.' + key);
+    if (v !== null && isFinite(+v)) was = +v;
+    window.localStorage.setItem('logviewer3.seen.' + key, String(count));
+  } catch (e) { was = -1; }
+  return (was > 0 && was < count) ? was : -1;
+}
+
+function show(newMode, newLines, name) {
+  mode = newMode; fileName = name || ''; openedAt = Date.now();
+  lines = newLines; expanded = {}; follow = true; awayOpen = false;
+  filters = { show: '', kind: null, thing: null, q: '' };
+  sinceIndex = (mode === 'none' || mode === 'live') ? -1 : sinceLastLook(mode === 'file' ? 'file.' + fileName : 'data', lines.length);
+  findOpen(); findLinks(); updateKinds(); syncControls(); updateCaption(); renderTodo(); render();
+}
+// The content is not part of this page. data/real-log.js hands over the raw lines of the log, one piece of text per line.
+function showData() {
+  var given = window.LOG_LINES;
+  if (!Array.isArray(given)) { show('none', []); return; }
+  show('data', parseText(given.map(function (x) { return typeof x === 'string' ? x : JSON.stringify(x); }).join('\n')));
+}
 function openFile(f) {
   if (!f) return;
   var r = new FileReader();
-  r.onload = function () {
-    mode = 'file'; paused = false; queue = []; fileName = f.name;
-    reset(parseText(String(r.result)));
-  };
+  r.onload = function () { show('file', parseText(String(r.result)), f.name); };
   r.onerror = function () {
-    mode = 'file'; paused = false; queue = []; fileName = f.name;
-    reset([{ bad: true, level: 'warning', time: Date.now(), chatId: '', chatTitle: '', source: 'Log viewer', message: 'Could not open the file "' + f.name + '"', raw: 'The browser refused to read this file.', hay: 'warning could not open' }]);
+    var l = badLine('the browser refused to read the file', false, '(nothing was read)', Date.now());
+    l.thing = 'The file "' + f.name + '"'; l.state = 'could not be opened';
+    show('file', [addHay(l)], f.name);
   };
   r.readAsText(f);
 }
@@ -705,11 +1239,99 @@ window.addEventListener('drop', function (ev) {
   ev.preventDefault(); dragDepth = 0; $('drop').hidden = true;
   openFile(ev.dataTransfer.files && ev.dataTransfer.files[0]);
 });
+/* ---------- the little menu in the corner ---------- */
+
+var menuBtn = $('menubtn'), menu = $('menu');
+function setMenu(open, refocus) {
+  menu.hidden = !open;
+  menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open) menu.querySelector('button').focus();
+  else if (refocus) menuBtn.focus();
+}
+menuBtn.addEventListener('click', function () { setMenu(menu.hidden); });
+document.addEventListener('click', function (ev) {
+  if (!menu.hidden && !menu.contains(ev.target) && ev.target !== menuBtn) setMenu(false);
+});
+document.addEventListener('keydown', function (ev) {
+  if (menu.hidden) return;
+  if (ev.key === 'Escape') { setMenu(false, true); return; }
+  if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+  var items = Array.prototype.slice.call(menu.querySelectorAll('button')), at = items.indexOf(document.activeElement);
+  ev.preventDefault();
+  items[(at + (ev.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+});
+$('m-open').addEventListener('click', function () { setMenu(false, true); $('file').click(); });
 
 /* ---------- go ---------- */
 
-if (window.innerWidth < 600) $('filters').open = false;
-startSample();
+/* ---------- following the real log (only when served from this computer by serve.ps1) ---------- */
+
+var LIVE = false;
+try { LIVE = /^https?:$/.test(window.location.protocol) && /^(127\.0\.0\.1|localhost|\[::1\])$/.test(window.location.hostname); } catch (e) { LIVE = false; }
+var LIVE_URL = '/live/events.jsonl', LIVE_EVERY_MS = 3000;
+var liveHeld = null, liveHeldPolls = 0;
+var liveText = null, liveBusy = false, liveSeenOnce = false;
+function agoWords(ms) {
+  var s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  return s < 5 ? 'just now' : duration(s) + ' ago';
+}
+function liveNote(words) {
+  var n = $('livenote');
+  n.textContent = words || '';
+  n.hidden = !words;
+}
+// New text for the same log: keep the reader where they were (scroll, opened rows, tab, filters, follow-newest).
+function refreshLive(text) {
+  var keep = {}, todoEl = $('view-todo'), todoTop = todoEl.scrollTop, logTop = logEl.scrollTop;
+  Object.keys(expanded).forEach(function (k) {
+    var l = lines[+k];
+    if (l) { keep[l.raw] = true; if (l.startRaw) keep[l.startRaw] = true; }
+  });
+  lines = parseText(text);
+  expanded = {};
+  lines.forEach(function (l, i) { if (keep[l.raw] || (l.startRaw && keep[l.startRaw])) expanded[i] = true; });
+  if (!liveSeenOnce) { liveSeenOnce = true; sinceIndex = sinceLastLook('live', lines.length); }
+  findOpen(); findLinks(); updateKinds(); syncControls(); renderTodo(); render();
+  if (!follow) logEl.scrollTop = logTop;
+  todoEl.scrollTop = todoTop;
+}
+function liveFailed(unreadable) {
+  liveNote(unreadable ? "Couldn't read your log just now. Trying again." : "Can't find your log yet. Looking in C:\\Projects\\life-sim-log.");
+  updateCaption();
+}
+function pollLive() {
+  if (mode !== 'live' || liveBusy) return;
+  liveBusy = true;
+  fetch(LIVE_URL, { cache: 'no-store' }).then(function (r) {
+    if (!r.ok) { var err = new Error(r.status === 503 ? 'unreadable' : 'not found'); err.unreadable = r.status === 503; throw err; }
+    return r.text();
+  }).then(function (text) {
+    liveBusy = false;
+    if (mode !== 'live') return;           // a file was opened by hand meanwhile: leave it alone
+    liveReadAt = Date.now();
+    liveNote('');
+    // A last line without its newline is probably still being written: hold it back until it ends,
+    // or until it has sat unchanged for 3 polls in a row (then it is a real, maybe broken, line).
+    var cut = text.lastIndexOf('\n') + 1, tail = text.slice(cut);
+    if (tail && !/^\s*$/.test(tail)) {
+      if (tail === liveHeld) liveHeldPolls++; else { liveHeld = tail; liveHeldPolls = 1; }
+      if (liveHeldPolls < 3) text = text.slice(0, cut);
+    } else { liveHeld = null; liveHeldPolls = 0; }
+    if (text !== liveText || !liveSeenOnce) { liveText = text; refreshLive(text); }
+    updateCaption();
+  }).catch(function (e) {
+    liveBusy = false;
+    if (mode === 'live') liveFailed(!!(e && e.unreadable));
+  });
+}
+
+loadAway();
+setTab(firstTab(), false);
+if (LIVE) {
+  show('live', []);
+  pollLive();
+  setInterval(pollLive, LIVE_EVERY_MS);
+} else showData();
 })();
 </script>
 </body>
