@@ -280,10 +280,13 @@ var KINDS = {
   watch: { one: 'Watch', many: 'Watches',
     svg: '<path d="M1.5 8C3 5.1 5.3 3.7 8 3.7s5 1.4 6.5 4.3C13 10.9 10.7 12.3 8 12.3S3 10.9 1.5 8z"/><circle class="solid" cx="8" cy="8" r="1.7"/>' },
   browser: { one: 'Browser', many: 'Browsers',
-    svg: '<circle cx="8" cy="8" r="6.25"/><path d="M1.75 8h12.5"/><path d="M8 1.75c1.8 1.7 2.7 3.8 2.7 6.25S9.8 12.55 8 14.25C6.2 12.55 5.3 10.45 5.3 8S6.2 3.45 8 1.75z"/>' }
+    svg: '<circle cx="8" cy="8" r="6.25"/><path d="M1.75 8h12.5"/><path d="M8 1.75c1.8 1.7 2.7 3.8 2.7 6.25S9.8 12.55 8 14.25C6.2 12.55 5.3 10.45 5.3 8S6.2 3.45 8 1.75z"/>' },
+  // A hand-off between two AI assistants: two arrows pointing opposite ways.
+  job: { one: 'Hand-off between Claude and ChatGPT', many: 'Hand-offs between Claude and ChatGPT',
+    svg: '<path d="M2 5.25h11.5M10.5 2.25l3 3-3 3"/><path d="M14 10.75H2.5M5.5 7.75l-3 3 3 3"/>' }
 };
 var OTHER_KIND = { one: 'Something else', many: 'Everything else', svg: '<circle class="solid" cx="8" cy="8" r="2.1"/>' };
-var KIND_ORDER = ['recording', 'page', 'picture', 'tool', 'question', 'unity', 'research', 'sound', 'piece', 'scenario', 'watch', 'browser', ''];
+var KIND_ORDER = ['recording', 'page', 'picture', 'tool', 'question', 'unity', 'research', 'sound', 'piece', 'scenario', 'watch', 'browser', 'job', ''];
 function kindInfo(kind) { return KINDS.hasOwnProperty(kind) ? KINDS[kind] : OTHER_KIND; }
 function icon(kind, label) {
   var k = kindInfo(kind), s = el('span', 'ic');
