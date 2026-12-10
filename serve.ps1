@@ -48,6 +48,16 @@ foreach ($candidate in 47801..47806) {
         break
     } catch {
         $try.Close()
+        $startError = $_.Exception
+        while ($null -ne $startError.InnerException -and $startError -isnot [System.Net.HttpListenerException]) { $startError = $startError.InnerException }
+        # 183 and 32 are Windows' "address already in use" answers. Anything else is a different problem.
+        $busy = ($startError -is [System.Net.HttpListenerException]) -and ($startError.ErrorCode -eq 183 -or $startError.ErrorCode -eq 32)
+        if (-not $busy) {
+            Write-Host ('Could not start the log viewer: ' + $startError.Message)
+            Write-Host 'Press any key to close this window.'
+            try { [void][System.Console]::ReadKey($true) } catch { Start-Sleep -Seconds 30 }
+            exit 1
+        }
     }
 }
 if ($null -eq $listener) {
@@ -117,13 +127,21 @@ function Handle-Request($context) {
     if ($path -eq '/live/events.jsonl') {
         $logPath = Get-LogPath
         if ($null -eq $logPath) {
-            Send-Text $context 404 'No log file found yet. Looked for C:\Projects\life-sim-log\events.jsonl and C:\Projects\life-sim\tools\whats-running\events.jsonl.' $headOnly
+            Send-Text $context 404 ('No log file found yet. Looked for ' + $newHome + ' and ' + $oldHome + '.') $headOnly
+            return
+        }
+        if (-not (Test-Path -LiteralPath $logPath -PathType Leaf)) {
+            Send-Text $context 404 ('No log file found yet. Looked for ' + $logPath + '.') $headOnly
             return
         }
         try {
             $bytes = Read-LogBytes $logPath
         } catch {
-            Send-Text $context 404 ('The log file could not be read right now: ' + $logPath) $headOnly
+            if (-not (Test-Path -LiteralPath $logPath -PathType Leaf)) {
+                Send-Text $context 404 ('No log file found yet. Looked for ' + $logPath + '.') $headOnly
+            } else {
+                Send-Text $context 503 ('The log file exists but could not be read right now: ' + $logPath) $headOnly
+            }
             return
         }
         Send-Bytes $context 200 'text/plain; charset=utf-8' $bytes $headOnly

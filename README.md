@@ -2,9 +2,9 @@
 
 ## Run it on your laptop
 
-1. Keep this whole folder on your laptop, anywhere you like (for example `C:\Projects\velvet-overlay`).
+1. Get this folder onto your laptop by cloning it with git into `C:\Projects\velvet-overlay`; a zip download can make Windows warn about the `.cmd` file.
 2. Double-click `start-log-viewer.cmd`. Nothing needs installing.
-3. A black window opens and your browser opens the viewer. The window says where the viewer is, which log file it follows, and "Close this window to stop the log viewer."
+3. A black window opens and your browser opens the viewer. It normally uses port 47801 but moves up to 47806 if that is taken. The window says where the viewer is, which log file it follows, and "Close this window to stop the log viewer."
 4. The viewer follows your real log as it grows. It looks again every 3 seconds, and the line at the top says when it last read the log. New lines appear by themselves, and the place you were reading stays put.
 5. To stop it, close the black window. (Ctrl+C in it works too.)
 

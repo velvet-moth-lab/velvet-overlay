@@ -1295,15 +1295,15 @@ function refreshLive(text) {
   if (!follow) logEl.scrollTop = logTop;
   todoEl.scrollTop = todoTop;
 }
-function liveFailed() {
-  liveNote("Can't find your log yet. Looking in C:\\Projects\\life-sim-log.");
+function liveFailed(unreadable) {
+  liveNote(unreadable ? "Couldn't read your log just now. Trying again." : "Can't find your log yet. Looking in C:\\Projects\\life-sim-log.");
   updateCaption();
 }
 function pollLive() {
   if (mode !== 'live' || liveBusy) return;
   liveBusy = true;
   fetch(LIVE_URL, { cache: 'no-store' }).then(function (r) {
-    if (!r.ok) throw new Error('not found');
+    if (!r.ok) { var err = new Error(r.status === 503 ? 'unreadable' : 'not found'); err.unreadable = r.status === 503; throw err; }
     return r.text();
   }).then(function (text) {
     liveBusy = false;
@@ -1319,9 +1319,9 @@ function pollLive() {
     } else { liveHeld = null; liveHeldPolls = 0; }
     if (text !== liveText || !liveSeenOnce) { liveText = text; refreshLive(text); }
     updateCaption();
-  }).catch(function () {
+  }).catch(function (e) {
     liveBusy = false;
-    if (mode === 'live') liveFailed();
+    if (mode === 'live') liveFailed(!!(e && e.unreadable));
   });
 }
 
