@@ -45,6 +45,8 @@ node data/make-js.mjs
 
 It rewrites `data/real-log.js` from `data/real-log.jsonl`. Then reload the page.
 
+Each run also leaves a line in the shared event log when it starts and when it finishes, or a failed line with the reason; `data/log-event.mjs` writes them. They go to the game's repository if it sits next to this folder, and otherwise to `data/events.local.jsonl`, which is kept out of git.
+
 ## The line shape
 
 The log is a text file with one line per event. Each line is one JSON object.

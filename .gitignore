@@ -1,0 +1,2 @@
+# A stand-in event log, written only when the shared one is not found next to this folder.
+data/events.local.jsonl
