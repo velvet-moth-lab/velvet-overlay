@@ -19,7 +19,8 @@ After using version 3, Crimson said the log itself "is actually in a spot that I
 - **Only trouble has colour.** A step that happened carries no mark. A step that failed is yellow with a cross, such as "✗ title failed". A blocker is red with the word BLOCKER.
 - **A marker at the left edge of a line that is waiting on you.** A solid square means something is stuck until you look. A hollow circle means whenever you have time.
 - **Four filters in one switch:** Everything, Warnings, Blockers, For you. Beside it, a row of the kind icons to show one kind, and a search box.
-- **The detail is a small table:** Who, Where, Detail, Link. Empty ones are left out. Above it sit "Open" and "Show its history".
+- **The detail is a small table:** Who, Where, Why or Detail, Rule, when it started, how long it took, Link. Empty ones are left out. Above it sit "Open" and "Show its history".
+- **One row per step.** A step that wrote a line when it started and another when it finished shows as one row: how it ended, with "Started 09:14" in the detail. A step that started and never finished turns yellow and reads "stuck: " and its state.
 - **The content is out of the system.** The page holds no log. It loads one from the `data` folder.
 
 ### The To do tab
@@ -79,9 +80,12 @@ Optional extras:
 
 | Field | What it holds |
 | --- | --- |
-| `who` | who did it. Shown only in the detail |
+| `who` | who did it. Shown only in the detail. Left out, `scaffold_name` is used, and failing that `scaffold` |
 | `where` | where it happened, such as "GitHub: velvet-galaxy" |
-| `detail` | the note behind the line |
+| `message` | the reason behind the line, as one plain sentence. The detail shows it as "Why" on a warning or a blocker, and as "Detail" on a line that went fine |
+| `detail` | the older name for the note behind the line. Still read. If a line has both, both show, `message` first |
+| `rule` | the rule the step follows, as one plain sentence. Shown as "Rule" |
+| `duration_ms` | how long a finished step took, in thousandths of a second. Shown in words, such as "took 40 seconds" |
 | `link` | a web address or a full file path. Only those can be clicked, and a file path only when the viewer itself was opened from your disk. Clicking the thing's name opens it |
 | `needs_you` | `true` when the line is waiting on you. It stays in the To do tab until it is resolved |
 | `stuck` | `true` when something else cannot move until you look. Only used with `needs_you`. It puts the row under "Holding things up" |
@@ -89,6 +93,20 @@ Optional extras:
 | `action` | the word the To do row starts with: `Decide`, `Review` or `Answer`. Left out, a question gets "Answer" and anything else gets "Review" |
 | `todo` | the words to show after the action word in the To do tab, such as "which rule check goes first". Left out, the thing's name is used |
 | `waiting` | one short sentence saying what is held up. Shown under the row in "Holding things up" |
+
+Lines written by the game's event log (`tools/whats-running/Write-Event.ps1` in the game's repository) carry a few more fields, and the viewer reads them too:
+
+| Field | What it holds |
+| --- | --- |
+| `kind` | `started`, `finished` or `checked-nothing-to-do` |
+| `outcome` | on a finishing line: `ok`, `slow`, `blocked` or `skipped` |
+| `run_id` | the same on a step's `started` line and its finishing line |
+| `rule_id` | a short fixed id for the rule. Never shown |
+
+- **How loud a line is.** `blocked` is a blocker. `slow` and `skipped` are warnings. A finishing line that does not say how it went is a warning. A written `level` can make a line louder than that, never quieter.
+- **Which two lines are one step.** A `started` line and a finishing line with the same `run_id`. When they carry no `run_id`: the same `thing_id` and `rule_id`, where the finishing line is the very next line about that thing and that rule. The row shows the finishing line's state, time and level.
+- **Stuck.** A `started` line with no finishing line stays a row of its own. For 10 minutes it reads as written. After that it is a yellow warning that reads "stuck: " and its state, and its detail says why: it started and never finished. The 10 minutes are counted up to the newest line in the log, not to the clock on the wall, so an old log looks the same whenever you open it.
+- **Lost lines.** A line whose `rule_id` is `log.lines-lost` is about the log itself. It shows as a warning on a thing called "The log", with the plain dot.
 
 A To do row opens the link on its own `needs_you` line. If that line has none, it opens the latest link any line of the same thing carries.
 

@@ -415,13 +415,16 @@ function linkWords(v) {
   return v.replace(/^https?:\/\//i, '').replace(/(\/commit\/[0-9a-f]{7})[0-9a-f]{33}$/i, '$1');
 }
 
-var KNOWN = ['thing', 'thing_id', 'thing_kind', 'state', 'actor', 'verb', 'message', 'level', 'source', 'scaffold', 'scaffold_name', 'kind', 'outcome', 'rule', 'rule_id', 'chat_id', 'chat_title', 'chat_status'];
+var KNOWN = ['thing', 'thing_id', 'thing_kind', 'state', 'run_id', 'actor', 'verb', 'message', 'level', 'source', 'scaffold', 'scaffold_name', 'kind', 'outcome', 'rule', 'rule_id', 'chat_id', 'chat_title', 'chat_status'];
 var REAL_KINDS = ['started', 'finished', 'checked-nothing-to-do'];
 var OUTCOMES = ['ok', 'slow', 'blocked', 'skipped'];
 
 // Four shapes of line are read. Today's shape names a thing and its state.
 // The three older ones: version 2's (an actor and a verb), the viewer's first shape (a "source" and a "chat"), and the what's-running shape.
-function isTodaysShape(o) { return o.thing !== undefined || o.thing_id !== undefined || o.state !== undefined; }
+// A line saying the log itself lost lines names no thing, and is still read as today's shape.
+var LINES_LOST_RULE = 'log.lines-lost', LINES_LOST_THING = 'The log', LINES_LOST_STATE = 'log lines lost';
+function isLinesLost(o) { return str(o.rule_id).trim().toLowerCase() === LINES_LOST_RULE; }
+function isTodaysShape(o) { return o.thing !== undefined || o.thing_id !== undefined || o.state !== undefined || isLinesLost(o); }
 function isVersion2Shape(o) { return o.actor !== undefined || o.verb !== undefined; }
 function isFirstShape(o) { return o.source !== undefined || o.chat !== undefined; }
 
@@ -435,22 +438,37 @@ function whyUnreadable(o) {
 }
 
 function blankLine() {
-  return { time: null, thing: '', thingId: '', kind: '', state: '', level: 'info', who: '', where: '', detail: '', linkText: '', href: '',
+  return { time: null, thing: '', thingId: '', kind: '', state: '', level: 'info', who: '', where: '', message: '', detail: '', linkText: '', href: '',
+    step: null, startedAt: null, neverFinished: false,
     needsYou: false, stuck: false, resolves: false, action: '', todo: '', waiting: '', openKey: '', thread: '', resolvesThreads: [], extras: [], raw: '' };
 }
 
 // Today's shape: time, thing, thing_kind, thing_id, state, level,
 // plus optional who, where, detail, link, needs_you, stuck, resolves, and for the To do tab: action, todo, waiting.
+// The game's event log writes the same shape with its own extras, read here too: message (the reason), scaffold_name (who),
+// rule (the plain sentence), duration_ms, and kind, outcome, run_id and rule_id, which say how a step began and ended.
 function readToday(o, prevTime, raw) {
-  var l = blankLine(), tm = Date.parse(o.time);
+  var l = blankLine(), tm = Date.parse(o.time), lost = isLinesLost(o);
   l.time = isNaN(tm) ? prevTime : tm;
-  l.thing = str(o.thing).trim() || str(o.thing_id).trim() || '(no name given)';
+  l.thing = str(o.thing).trim() || str(o.thing_id).trim() || (lost ? LINES_LOST_THING : '(no name given)');
   l.thingId = str(o.thing_id).trim() || nameId(l.thing);
   l.kind = str(o.thing_kind).trim().toLowerCase();
   if (!KINDS.hasOwnProperty(l.kind)) l.kind = '';
-  l.state = str(o.state).trim();
-  l.level = normLevel(o.level);
-  l.who = str(o.who).trim(); l.where = str(o.where).trim(); l.detail = str(o.detail).trim();
+  l.state = str(o.state).trim() || (lost ? LINES_LOST_STATE : '');
+  // The same rules as the older what's-running lines: the outcome implies a level, and a written level can only make it louder.
+  var kind = str(o.kind).trim().toLowerCase(), outcome = str(o.outcome).trim().toLowerCase();
+  var closing = kind === 'finished' || kind === 'checked-nothing-to-do';
+  var noOutcome = closing && OUTCOMES.indexOf(outcome) < 0;
+  var implied = outcome === 'blocked' ? 'blocker' : (outcome === 'slow' || outcome === 'skipped' || noOutcome || lost) ? 'warning' : 'info';
+  l.level = louder(implied, normLevel(o.level));
+  l.who = str(o.who).trim() || str(o.scaffold_name).trim() || str(o.scaffold).trim();
+  l.where = str(o.where).trim(); l.message = str(o.message).trim(); l.detail = str(o.detail).trim();
+  var ruleSentence = (o.rule && typeof o.rule === 'object') ? str(o.rule.sentence).trim() : str(o.rule).trim();
+  if (ruleSentence) l.extras.push(['Rule', ruleSentence]);
+  if (noOutcome) l.extras.push(['Result', (outcome ? '"' + outcome + '" is not a result this viewer knows.' : 'The log did not say how it went.') + ' A good run must say "ok".']);
+  var tookMs = num(o.duration_ms), usualMs = num(o.usual_ms), usualFrom = str(o.usual_source).trim();
+  if (closing && tookMs !== null) l.extras.push([HOW_LONG, 'took ' + duration(tookMs / 1000) + (usualMs !== null ? ' (usually ' + duration(usualMs / 1000) + (usualFrom ? ', going by ' + usualFrom : '') + ')' : '')]);
+  if (kind === 'started' || closing) l.step = { kind: closing ? 'closing' : 'started', runId: str(o.run_id).trim(), ruleId: str(o.rule_id).trim().toLowerCase(), used: false };
   l.linkText = str(o.link).trim(); l.href = safeHref(l.linkText);
   l.needsYou = o.needs_you === true; l.stuck = l.needsYou && o.stuck === true; l.resolves = o.resolves === true;
   l.action = readAction(o.action); l.todo = str(o.todo).trim(); l.waiting = str(o.waiting).trim();
@@ -482,6 +500,53 @@ function readVersion2(o, prevTime, raw) {
   l.openKey = l.thread ? 'thread:' + l.thread : l.thingId;
   l.raw = raw;
   return l;
+}
+
+/* ----- one row per step -----
+   A step writes a "started" line and then a closing line. The two are shown as one row: the closing line, which remembers when it started.
+   They belong together when they carry the same run_id. Without one, the closing line must be the next line about the same thing and the same rule.
+   A start that never got its closing line stays a row of its own, and turns into a warning once it is older than STUCK_AFTER_MS.
+   Its age is measured against the newest line in the log, not the clock on the wall, so an old log reads the same on any day. */
+var STUCK_AFTER_MS = 10 * 60 * 1000;
+var HOW_LONG = 'How long';
+var STUCK_WORDS = { state: 'stuck: ', why: 'it started and never finished', started: 'Started' };
+function closingFor(list, i) {
+  var a = list[i], j, b;
+  for (j = i + 1; j < list.length; j++) {
+    b = list[j];
+    if (!b.step) continue;
+    if (a.step.runId) {
+      if (b.step.runId === a.step.runId && b.step.kind === 'closing' && !b.step.used) return j;
+    } else if (!b.step.runId && b.thingId === a.thingId && b.step.ruleId === a.step.ruleId) {
+      return (b.step.kind === 'closing' && !b.step.used) ? j : -1;   // only the very next line of this thing and rule can close it
+    }
+  }
+  return -1;
+}
+function startedWords(start, end) {
+  return (end !== null && dayKey(start) !== dayKey(end) ? dayName(start) + ', ' : '') + clock(start);
+}
+function joinSteps(list) {
+  var newest = null, gone = {};
+  list.forEach(function (l) { if (l.time !== null && (newest === null || l.time > newest)) newest = l.time; });
+  list.forEach(function (l, i) {
+    if (!l.step || l.step.kind !== 'started') return;
+    var j = closingFor(list, i);
+    if (j >= 0) {
+      var end = list[j], at = 0;
+      end.step.used = true; end.startedAt = l.time; gone[i] = true;
+      if (l.time !== null) {
+        while (at < end.extras.length && end.extras[at][0] !== HOW_LONG) at++;
+        end.extras.splice(at, 0, [STUCK_WORDS.started, startedWords(l.time, end.time)]);
+      }
+      if (!end.linkText && l.linkText) { end.linkText = l.linkText; end.href = l.href; }
+    } else if (l.time !== null && newest - l.time >= STUCK_AFTER_MS) {
+      l.neverFinished = true;
+      l.level = louder(l.level, 'warning');
+      l.state = STUCK_WORDS.state + (l.state || 'started');
+    }
+  });
+  return list.filter(function (l, i) { return !gone[i]; });
 }
 
 /* ----- the two oldest shapes ----- */
@@ -599,7 +664,7 @@ function badLine(why, notJson, raw, time) {
 }
 function addHay(l) {
   l.hay = [l.level === 'blocker' ? BLOCKER_WORD : l.level === 'warning' ? 'warning' : '', l.thing, shownState(l), l.state, kindInfo(l.kind).one,
-    l.who, l.detail, l.where, l.linkText, l.todo, l.waiting, l.bad ? l.raw : '', l.extras.map(function (x) { return x[1]; }).join(' \n ')].join(' \n ').toLowerCase();
+    l.who, l.message, l.detail, l.where, l.neverFinished ? STUCK_WORDS.why : '', l.linkText, l.todo, l.waiting, l.bad ? l.raw : '', l.extras.map(function (x) { return x[1]; }).join(' \n ')].join(' \n ').toLowerCase();
   return l;
 }
 
@@ -623,9 +688,9 @@ function parseText(text) {
     else if (isVersion2Shape(r.o)) l = readVersion2(r.o, prevTime, r.raw);
     else l = readOlder(r.o, prevTime, r.raw, names);
     if (l.time !== null) prevTime = l.time;
-    out.push(addHay(l));   // kept in the order of the file, never sorted by time
+    out.push(l);   // kept in the order of the file, never sorted by time
   });
-  return out;
+  return joinSteps(out).map(addHay);
 }
 
 /* ---------- words ---------- */
@@ -866,6 +931,8 @@ function factsFor(l) {
   }
   if (l.who) add('Who', l.who);
   if (l.where) add('Where', l.where);
+  if (l.neverFinished) add('Why', STUCK_WORDS.why);
+  if (l.message) add(l.level !== 'info' && !l.neverFinished ? 'Why' : 'Detail', l.message);   // on a line that went wrong, the message is the reason
   if (l.detail) add('Detail', l.detail);
   l.extras.forEach(function (x) { add(x[0], x[1]); });
   if (l.linkText) { if (l.href) add('Link', '', linkTo(l)); else add('Link', l.linkText); }
