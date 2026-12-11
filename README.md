@@ -8,6 +8,10 @@
 4. The viewer follows your real log as it grows. It looks again every 3 seconds, and the line at the top says when it last read the log. New lines appear by themselves, and the place you were reading stays put.
 5. To stop it, close the black window. (Ctrl+C in it works too.)
 
+The viewer opens in its own window with no tabs or address bar, using Microsoft Edge, or Chrome if there is no Edge; if neither is installed it opens in your normal browser.
+
+While it follows your real log, it can send a desktop pop-up for a new line that is a blocker, is waiting on you, or is a finished picture (with its thumbnail); click "Turn on pop-ups" beside the note at the top to allow it once, and click a pop-up to open that row. At most 3 pop-ups come at a time, then one "N more things happened"; lines already in the log never pop up.
+
 Which file it follows: `C:\Projects\life-sim-log\events.jsonl`. If that is not there, it tries the old home, `C:\Projects\life-sim\tools\whats-running\events.jsonl`. If you set `WHATS_RUNNING_EVENTS_FILE` to a file, it follows that one instead. If it cannot find a log yet, the viewer says "Can't find your log yet" and keeps looking. It only reads the log; it never changes it, and it writes nothing anywhere.
 
 The viewer is only reachable from your own laptop, not from the network.
