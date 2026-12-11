@@ -45,7 +45,8 @@ button { background: none; border: 0; padding: 0; text-align: left; cursor: poin
 /* ---------- top: title, caption, menu ---------- */
 #top { flex: none; padding: .9rem var(--pad) 0; position: relative; }
 h1 { font-size: 1rem; font-weight: 600; margin: 0; padding-right: 3rem; }
-#caption { margin: 0; color: var(--quiet); font-size: .87rem; padding-right: 3rem; }
+#caption { margin: 0; color: var(--quiet); font-size: .87rem; padding-right: 9rem; }
+#nowclock { position: absolute; top: .6rem; right: calc(var(--pad) + 1.9rem); height: 2.2rem; line-height: 2.2rem; color: var(--quiet); font-size: .87rem; white-space: nowrap; }
 #liverow { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .8rem; margin: .15rem 0 0; padding-right: 3rem; }
 #livenote { margin: 0; color: var(--quiet); font-size: .87rem; }
 #sync { flex: none; display: flex; flex-wrap: wrap; gap: .1rem 1.1rem; padding: .35rem var(--pad) 0; font-size: .87rem; line-height: 1.5; color: var(--quiet); }
@@ -219,6 +220,7 @@ a.td-main:hover .td-name { text-decoration: underline; text-underline-offset: 3p
   <h1>Log viewer</h1>
   <p id="caption"></p>
   <div id="liverow"><p id="livenote" class="note-live" hidden></p><button id="popups" type="button" hidden title="Pop-ups come only for something broken, something that needs you, or a finished picture.">Turn on pop-ups</button></div>
+  <span id="nowclock" aria-live="off"></span>
   <button id="menubtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="menu" aria-label="More: open a log file" title="More">⋯</button>
   <div id="menu" role="menu" hidden>
     <button type="button" role="menuitem" id="m-open">Open a log file</button>
@@ -567,7 +569,7 @@ function closingFor(list, i) {
   return -1;
 }
 function startedWords(start, end) {
-  return (end !== null && dayKey(start) !== dayKey(end) ? dayName(start) + ', ' : '') + clock(start);
+  return clock(start);
 }
 function joinSteps(list) {
   var newest = null, gone = {};
@@ -739,10 +741,31 @@ function parseText(text) {
 /* ---------- words ---------- */
 
 function two(n) { return (n < 10 ? '0' : '') + n; }
+// The one place times become words: 12-hour, am/pm, the reader's own time zone, e.g. "4:38 pm".
+function plainTime(ms) {
+  var d = new Date(ms), h = d.getHours();
+  return (h % 12 === 0 ? 12 : h % 12) + ':' + two(d.getMinutes()) + ' ' + (h < 12 ? 'am' : 'pm');
+}
+// With a short day in front when it is not today: "Yesterday 9:12 pm", "Mon 3:05 pm", "Dec 8, 3:05 pm".
 function clock(ms) {
-  if (ms === null) return '--:--';
-  var d = new Date(ms);
-  return two(d.getHours()) + ':' + two(d.getMinutes());
+  if (ms === null || ms === undefined) return '--:--';
+  var now = Date.now(), t0 = new Date(now), d = new Date(ms);
+  var today = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate()).getTime();
+  var that = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  var back = Math.round((today - that) / 86400000), at = plainTime(ms);
+  if (back === 0 || back < 0) return at;
+  if (back === 1) return 'Yesterday ' + at;
+  if (back < 7) return DAYS[d.getDay()].slice(0, 3) + ' ' + at;
+  return MONTHS[d.getMonth()].slice(0, 3) + ' ' + d.getDate() + ', ' + at;
+}
+// A quiet "5 min ago" for tooltips and the detail table.
+function relTime(ms) { return ms === null || ms === undefined ? '' : shortAgo(ms); }
+function tickClock() {
+  $('nowclock').textContent = 'Now ' + plainTime(Date.now());
+  var n = document.querySelectorAll('[data-ms]'), i;
+  for (i = 0; i < n.length; i++) n[i].title = relTime(+n[i].getAttribute('data-ms'));
+  n = document.querySelectorAll('[data-rel]');
+  for (i = 0; i < n.length; i++) n[i].textContent = ' (' + relTime(+n[i].getAttribute('data-rel')) + ')';
 }
 var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -1026,6 +1049,8 @@ function renderSync() {
 }
 function updateSync() { readSync(); renderSync(); }
 setInterval(renderSync, 30000);
+tickClock();
+setInterval(tickClock, 15000);
 
 /* ---------- rows ---------- */
 
@@ -1080,6 +1105,13 @@ function factsFor(l) {
     add('Raw text', '', el('pre', '', l.raw));
     return dl;
   }
+  if (l.time !== null) {
+    var wh = el('span', 'when'), wr = el('span', 'quiet-rel', ' (' + relTime(l.time) + ')');
+    wr.setAttribute('data-rel', l.time);
+    wh.appendChild(document.createTextNode(clock(l.time)));
+    wh.appendChild(wr);
+    add('When', '', wh);
+  }
   if (l.kind === 'research' && l.state) add('Read by', l.state);   // for research, the state is the chat that read the page
   if (l.who) add('Who', l.who);
   if (l.where) add('Where', l.where);
@@ -1109,7 +1141,11 @@ function buildMore(group) {
   }
   group.forEach(function (i) {
     var one = el('div', 'one');
-    if (group.length > 1) one.appendChild(el('div', 'at', clock(lines[i].time)));
+    if (group.length > 1) {
+      var at = el('div', 'at', clock(lines[i].time));
+      if (lines[i].time !== null) { at.title = relTime(lines[i].time); at.setAttribute('data-ms', lines[i].time); }
+      one.appendChild(at);
+    }
     one.appendChild(factsFor(lines[i]));
     more.appendChild(one);
   });
@@ -1124,6 +1160,7 @@ function buildRow(group) {
   row.setAttribute('data-k', group[0]);
   var line = el('div', 'line');
   var t = el('span', 't', clock(l.time));
+  if (l.time !== null) { t.title = relTime(l.time); t.setAttribute('data-ms', l.time); }
   if (l.open) t.insertBefore(marker(l), t.firstChild);   // the marker sits at the row's left edge, apart from the words
   line.appendChild(t);
   line.appendChild(icon(l.kind));
