@@ -12,7 +12,7 @@ The viewer opens in its own window with no tabs or address bar, using Microsoft 
 
 While it follows your real log, it can send a desktop pop-up for a new line that is a blocker, is waiting on you, or is a finished picture (with its thumbnail); click "Turn on pop-ups" beside the note at the top to allow it once, and click a pop-up to open that row. At most 5 pop-ups come in any minute; the rest wait and arrive as one "N more things happened"; lines already in the log never pop up. Which moments pop up was Claude's choice and is open to your review.
 
-Which file it follows: `C:\Projects\life-sim-log\events.jsonl`. If that is not there, it tries the old home, `C:\Projects\life-sim\tools\whats-running\events.jsonl`. If you set `WHATS_RUNNING_EVENTS_FILE` to a file, it follows that one instead. If it cannot find a log yet, the viewer says "Can't find your log yet" and keeps looking. It only reads the log; it never changes it, and it writes nothing anywhere.
+Which file it follows: `C:\Projects\VelvetGalaxy\log\events.jsonl`. If that is not there, it tries `C:\Projects\life-sim-log\events.jsonl`, then the oldest home, `C:\Projects\life-sim\tools\whats-running\events.jsonl`. If you set `WHATS_RUNNING_EVENTS_FILE` to a file, it follows that one instead. If it cannot find a log yet, the viewer says "Can't find your log yet" and keeps looking. It only reads the log; it never changes it, and it writes nothing anywhere.
 
 The viewer is only reachable from your own laptop, not from the network. When an update arrives with `git pull`, the viewer restarts itself in its own window and the open page reloads by itself; only if `start-log-viewer.cmd` itself changes (rare) the page asks you to close the black window and double-click it once.
 

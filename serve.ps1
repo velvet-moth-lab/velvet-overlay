@@ -12,7 +12,8 @@ $ErrorActionPreference = 'Stop'
 $root = [System.IO.Path]::GetFullPath($PSScriptRoot)
 $rootWithSlash = $root.TrimEnd('\') + '\'
 
-$newHome = 'C:\Projects\life-sim-log\events.jsonl'
+$newHome = 'C:\Projects\VelvetGalaxy\log\events.jsonl'
+$midHome = 'C:\Projects\life-sim-log\events.jsonl'
 $oldHome = 'C:\Projects\life-sim\tools\whats-running\events.jsonl'
 
 # Which file to follow. Checked on every request, so the new home is picked up when it appears.
@@ -20,6 +21,7 @@ function Get-LogPath {
     $fromEnv = $env:WHATS_RUNNING_EVENTS_FILE
     if ($fromEnv -and $fromEnv.Trim()) { return $fromEnv.Trim() }
     if (Test-Path -LiteralPath $newHome -PathType Leaf) { return $newHome }
+    if (Test-Path -LiteralPath $midHome -PathType Leaf) { return $midHome }
     if (Test-Path -LiteralPath $oldHome -PathType Leaf) { return $oldHome }
     return $null
 }
@@ -218,7 +220,7 @@ function Handle-Request($context) {
     if ($path -eq '/live/events.jsonl') {
         $logPath = Get-LogPath
         if ($null -eq $logPath) {
-            Send-Text $context 404 ('No log file found yet. Looked for ' + $newHome + ' and ' + $oldHome + '.') $headOnly
+            Send-Text $context 404 ('No log file found yet. Looked for ' + $newHome + ', ' + $midHome + ' and ' + $oldHome + '.') $headOnly
             return
         }
         if (-not (Test-Path -LiteralPath $logPath -PathType Leaf)) {
@@ -339,7 +341,7 @@ function Handle-Request($context) {
 }
 
 $followed = Get-LogPath
-$followedWords = 'not found yet. Looking in C:\Projects\life-sim-log'
+$followedWords = 'not found yet. Looking in C:\Projects\VelvetGalaxy\log'
 if ($followed) { $followedWords = $followed }
 Write-Host "Log viewer: http://127.0.0.1:$port/"
 Write-Host "Following: $followedWords"
