@@ -212,7 +212,7 @@ a.td-main:hover .td-name { text-decoration: underline; text-underline-offset: 3p
 <header id="top">
   <h1>Log viewer</h1>
   <p id="caption"></p>
-  <div id="liverow"><p id="livenote" class="note-live" hidden></p><button id="popups" type="button" hidden title="Get a desktop pop-up when something is blocked, needs you, or a picture is finished">Turn on pop-ups</button></div>
+  <div id="liverow"><p id="livenote" class="note-live" hidden></p><button id="popups" type="button" hidden title="Pop-ups come only for something broken, something that needs you, or a finished picture.">Turn on pop-ups</button></div>
   <button id="menubtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="menu" aria-label="More: open a log file" title="More">⋯</button>
   <div id="menu" role="menu" hidden>
     <button type="button" role="menuitem" id="m-open">Open a log file</button>
@@ -1357,7 +1357,7 @@ function refreshLive(text) {
 /* ---------- pop-up notices (live mode only) ---------- */
 
 // Only three kinds of new line are worth an interruption: a blocker, something that needs you, a finished picture.
-var POPUPS_KEY = 'logviewer.popups', MAX_NOTICES = 3;
+var POPUPS_KEY = 'logviewer.popups', MAX_POPUPS_PER_MINUTE = 5, SEEN_KEEP = 2000;
 var noticeSeen = null;   // how many times each line has been seen; null until the first load has been read
 function canNotify() { try { return typeof window.Notification === 'function'; } catch (e) { return false; } }
 function worthNotice(l) {
@@ -1372,7 +1372,12 @@ function noticesFor(list) {
     now[l.raw] = (now[l.raw] || 0) + 1;
     if (!first && now[l.raw] > (noticeSeen[l.raw] || 0) && worthNotice(l)) fresh.push(l);
   });
-  Object.keys(now).forEach(function (r) { noticeSeen[r] = Math.max(noticeSeen[r] || 0, now[r]); });
+  Object.keys(now).forEach(function (r) {
+    var n = Math.max(noticeSeen[r] || 0, now[r]);
+    delete noticeSeen[r]; noticeSeen[r] = n;   // moves it to the newest end
+  });
+  var keys = Object.keys(noticeSeen);
+  if (keys.length > SEEN_KEEP) keys.slice(0, keys.length - SEEN_KEEP).forEach(function (k) { delete noticeSeen[k]; });
   return fresh;
 }
 function noticeOf(title, body, icon, raw) {
@@ -1385,12 +1390,35 @@ function noticeOf(title, body, icon, raw) {
     if (raw) openLineByRaw(raw);
   };
 }
+// At most 5 pop-ups in any rolling minute. The rest wait in a queue and come as one "N more things happened" pop-up,
+// sent as soon as the minute allows (checked on every poll and by a timer).
+var popTimes = [], popQueue = [], popSummaryAt = 0, popTimer = null;
 function sendNotices(fresh) {
-  if (!fresh.length || mode !== 'live' || !canNotify() || window.Notification.permission !== 'granted') return;
+  if (mode !== 'live' || !canNotify() || window.Notification.permission !== 'granted') return;
+  popQueue = popQueue.concat(fresh);
+  flushNotices();
+}
+function flushNotices() {
+  if (popTimer) { clearTimeout(popTimer); popTimer = null; }
+  if (!popQueue.length) return;
+  if (mode !== 'live' || !canNotify() || window.Notification.permission !== 'granted') { popQueue = []; return; }
+  var now = Date.now();
+  popTimes = popTimes.filter(function (t) { return now - t < 60000; });
   try {
-    fresh.slice(0, MAX_NOTICES).forEach(function (l) { noticeOf(l.thing, shownState(l), l.kind === 'picture' ? imageSrc(l) : '', l.raw); });
-    if (fresh.length > MAX_NOTICES) noticeOf((fresh.length - MAX_NOTICES) + ' more things happened', 'Open the log to see them.', '', '');
-  } catch (e) { console.error('Log viewer: a pop-up could not be shown.', e); }
+    while (popQueue.length && popTimes.length < MAX_POPUPS_PER_MINUTE) {
+      var l = popQueue.shift();
+      popTimes.push(now);
+      noticeOf(l.thing, shownState(l), l.kind === 'picture' ? imageSrc(l) : '', l.raw);
+    }
+    if (popQueue.length && now - popSummaryAt >= 60000) {
+      noticeOf(popQueue.length + ' more things happened', 'Open the log to see them.', '', '');
+      popSummaryAt = now; popQueue = [];
+    }
+  } catch (e) { console.error('Log viewer: a pop-up could not be shown.', e); popQueue = []; }
+  if (popQueue.length) {
+    var next = Math.min(popTimes.length >= MAX_POPUPS_PER_MINUTE ? popTimes[0] + 60000 : Infinity, popSummaryAt + 60000);
+    popTimer = setTimeout(flushNotices, Math.max(1000, next - now + 50));
+  }
 }
 // Clicking a notice: bring the viewer forward, show the Log, and open that row.
 function openLineByRaw(raw) {

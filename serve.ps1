@@ -274,7 +274,6 @@ Write-Host 'Close this window to stop the log viewer.'
 
 # Open the viewer as its own app window (no tabs, no address bar): Microsoft Edge first, then Chrome, then the ordinary browser.
 $viewerUrl = "http://127.0.0.1:$port/#log"
-$appBrowser = $null
 $pf86 = ${env:ProgramFiles(x86)}
 $candidates = @()
 foreach ($base in @($pf86, $env:ProgramFiles)) {
@@ -283,15 +282,19 @@ foreach ($base in @($pf86, $env:ProgramFiles)) {
 foreach ($base in @($pf86, $env:ProgramFiles)) {
     if ($base) { $candidates += (Join-Path $base 'Google\Chrome\Application\chrome.exe') }
 }
-foreach ($candidate in $candidates) {
-    if (Test-Path -LiteralPath $candidate -PathType Leaf) { $appBrowser = $candidate; break }
-}
+# Each attempt has its own try/catch, so a failure moves on to the next option.
 $opened = $false
-if ($appBrowser) {
-    try { Start-Process -FilePath $appBrowser -ArgumentList ('--app=' + $viewerUrl); $opened = $true } catch { $opened = $false }
+foreach ($candidate in $candidates) {
+    if ($opened) { break }
+    try {
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            Start-Process -FilePath $candidate -ArgumentList ('--app=' + $viewerUrl) -ErrorAction Stop
+            $opened = $true
+        }
+    } catch { $opened = $false }
 }
 if (-not $opened) {
-    try { Start-Process $viewerUrl } catch { }
+    try { Start-Process $viewerUrl -ErrorAction Stop; $opened = $true } catch { $opened = $false }
 }
 
 try {

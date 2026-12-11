@@ -10,7 +10,7 @@
 
 The viewer opens in its own window with no tabs or address bar, using Microsoft Edge, or Chrome if there is no Edge; if neither is installed it opens in your normal browser.
 
-While it follows your real log, it can send a desktop pop-up for a new line that is a blocker, is waiting on you, or is a finished picture (with its thumbnail); click "Turn on pop-ups" beside the note at the top to allow it once, and click a pop-up to open that row. At most 3 pop-ups come at a time, then one "N more things happened"; lines already in the log never pop up.
+While it follows your real log, it can send a desktop pop-up for a new line that is a blocker, is waiting on you, or is a finished picture (with its thumbnail); click "Turn on pop-ups" beside the note at the top to allow it once, and click a pop-up to open that row. At most 5 pop-ups come in any minute; the rest wait and arrive as one "N more things happened"; lines already in the log never pop up. Which moments pop up was Claude's choice and is open to your review.
 
 Which file it follows: `C:\Projects\life-sim-log\events.jsonl`. If that is not there, it tries the old home, `C:\Projects\life-sim\tools\whats-running\events.jsonl`. If you set `WHATS_RUNNING_EVENTS_FILE` to a file, it follows that one instead. If it cannot find a log yet, the viewer says "Can't find your log yet" and keeps looking. It only reads the log; it never changes it, and it writes nothing anywhere.
 
