@@ -272,7 +272,30 @@ Write-Host "Log viewer: http://127.0.0.1:$port/"
 Write-Host "Following: $followedWords"
 Write-Host 'Close this window to stop the log viewer.'
 
-try { Start-Process "http://127.0.0.1:$port/#log" } catch { }
+# Open the viewer as its own app window (no tabs, no address bar): Microsoft Edge first, then Chrome, then the ordinary browser.
+$viewerUrl = "http://127.0.0.1:$port/#log"
+$pf86 = ${env:ProgramFiles(x86)}
+$candidates = @()
+foreach ($base in @($pf86, $env:ProgramFiles)) {
+    if ($base) { $candidates += (Join-Path $base 'Microsoft\Edge\Application\msedge.exe') }
+}
+foreach ($base in @($pf86, $env:ProgramFiles)) {
+    if ($base) { $candidates += (Join-Path $base 'Google\Chrome\Application\chrome.exe') }
+}
+# Each attempt has its own try/catch, so a failure moves on to the next option.
+$opened = $false
+foreach ($candidate in $candidates) {
+    if ($opened) { break }
+    try {
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            Start-Process -FilePath $candidate -ArgumentList ('--app=' + $viewerUrl) -ErrorAction Stop
+            $opened = $true
+        }
+    } catch { $opened = $false }
+}
+if (-not $opened) {
+    try { Start-Process $viewerUrl -ErrorAction Stop; $opened = $true } catch { $opened = $false }
+}
 
 try {
     while ($listener.IsListening) {
