@@ -2,7 +2,11 @@
 # It listens on this computer only (127.0.0.1), serves this folder read-only, and
 # serves the real log at /live/events.jsonl, and pictures under C:\Projects\ at /image. It writes nothing anywhere.
 
+# '--restart' (with the port the old copy used) is passed by a copy that restarts itself after an update.
+param([string]$Flag = '', [int]$PreferPort = 0)
+
 $ErrorActionPreference = 'Stop'
+$isRestart = ($Flag -eq '--restart')
 $root = [System.IO.Path]::GetFullPath($PSScriptRoot)
 $rootWithSlash = $root.TrimEnd('\') + '\'
 
@@ -17,6 +21,35 @@ function Get-LogPath {
     if (Test-Path -LiteralPath $oldHome -PathType Leaf) { return $oldHome }
     return $null
 }
+
+# A "version stamp" of what this folder serves: file times plus where git's HEAD points.
+# When it changes, the open page reloads itself (it polls /version).
+function Get-FileStamp([string[]]$names) {
+    $bits = @()
+    foreach ($n in $names) {
+        try { $bits += (Get-Item -LiteralPath (Join-Path $root $n) -ErrorAction Stop).LastWriteTimeUtc.Ticks } catch { $bits += 'none' }
+    }
+    return ($bits -join ',')
+}
+function Get-GitStamp {
+    $head = ''
+    $ref = ''
+    try {
+        $headPath = Join-Path $root '.git\HEAD'
+        if (Test-Path -LiteralPath $headPath -PathType Leaf) {
+            $head = (Get-Content -LiteralPath $headPath -Raw -ErrorAction Stop).Trim()
+            if ($head.StartsWith('ref:')) {
+                $refPath = Join-Path $root ('.git\' + $head.Substring(4).Trim().Replace('/', '\'))
+                if (Test-Path -LiteralPath $refPath -PathType Leaf) { $ref = (Get-Content -LiteralPath $refPath -Raw -ErrorAction Stop).Trim() }
+            }
+        }
+    } catch { }
+    return ($head + ',' + $ref)
+}
+function Get-ServerStamp { return (Get-FileStamp @('serve.ps1', 'start-log-viewer.cmd')) }
+function Get-VersionStamp { return ((Get-FileStamp @('serve.ps1', 'index.html', 'start-log-viewer.cmd')) + '|' + (Get-GitStamp)) }
+$serverStampAtStart = Get-ServerStamp
+$lastStampCheck = [DateTime]::UtcNow
 
 $types = @{
     '.html' = 'text/html; charset=utf-8'
@@ -35,17 +68,13 @@ $types = @{
     '.ico'  = 'image/x-icon'
 }
 
-# Find a free port, starting at 47801.
-$listener = $null
-$port = 0
-foreach ($candidate in 47801..47806) {
+# Try to listen on one port. Returns the listener, or $null if the port is busy. Any other problem ends the program.
+function Start-On([int]$candidate) {
     $try = New-Object System.Net.HttpListener
     $try.Prefixes.Add("http://127.0.0.1:$candidate/")
     try {
         $try.Start()
-        $listener = $try
-        $port = $candidate
-        break
+        return $try
     } catch {
         $try.Close()
         $startError = $_.Exception
@@ -58,6 +87,25 @@ foreach ($candidate in 47801..47806) {
             try { [void][System.Console]::ReadKey($true) } catch { Start-Sleep -Seconds 30 }
             exit 1
         }
+        return $null
+    }
+}
+
+# Find a free port, starting at 47801. After a self-restart the old copy's port may still be closing:
+# keep trying that same port for up to about 10 seconds, so the page that is open finds the viewer where it was.
+$listener = $null
+$port = 0
+if ($isRestart -and $PreferPort -ge 47801 -and $PreferPort -le 47806) {
+    for ($attempt = 0; $attempt -lt 20 -and $null -eq $listener; $attempt++) {
+        $listener = Start-On $PreferPort
+        if ($null -eq $listener) { Start-Sleep -Milliseconds 500 }
+    }
+    if ($null -ne $listener) { $port = $PreferPort }
+}
+if ($null -eq $listener) {
+    foreach ($candidate in 47801..47806) {
+        $listener = Start-On $candidate
+        if ($null -ne $listener) { $port = $candidate; break }
     }
 }
 if ($null -eq $listener) {
@@ -167,6 +215,11 @@ function Handle-Request($context) {
             return
         }
         Send-Bytes $context 200 'text/plain; charset=utf-8' $bytes $headOnly
+        return
+    }
+
+    if ($path -eq '/version') {
+        Send-Text $context 200 (Get-VersionStamp) $headOnly
         return
     }
 
@@ -284,6 +337,7 @@ foreach ($base in @($pf86, $env:ProgramFiles)) {
 }
 # Each attempt has its own try/catch, so a failure moves on to the next option.
 $opened = $false
+if ($isRestart) { $opened = $true }   # after a self-restart the page already open reconnects by itself
 foreach ($candidate in $candidates) {
     if ($opened) { break }
     try {
@@ -301,7 +355,26 @@ try {
     while ($listener.IsListening) {
         # Waiting in short turns keeps Ctrl+C working.
         $pending = $listener.BeginGetContext($null, $null)
-        while (-not $pending.AsyncWaitHandle.WaitOne(500)) { }
+        $restartNow = $false
+        while (-not $pending.AsyncWaitHandle.WaitOne(500)) {
+            # About every 5 seconds: did an update change the server itself?
+            if (([DateTime]::UtcNow - $lastStampCheck).TotalSeconds -ge 5) {
+                $lastStampCheck = [DateTime]::UtcNow
+                if ((Get-ServerStamp) -ne $serverStampAtStart) { $restartNow = $true; break }
+            }
+        }
+        if ($restartNow) {
+            # Let the pull finish writing, then start a fresh copy and step aside.
+            Start-Sleep -Seconds 2
+            $listener.Close()
+            try {
+                Start-Process -FilePath (Join-Path $PSScriptRoot 'start-log-viewer.cmd') -ArgumentList @('--restart', [string]$port) -WindowStyle Minimized -ErrorAction Stop
+            } catch {
+                Write-Host ('Updated, but could not restart by itself: ' + $_.Exception.Message + ' Please double-click start-log-viewer.cmd.')
+                Start-Sleep -Seconds 30
+            }
+            exit 0
+        }
         $context = $listener.EndGetContext($pending)
         try {
             Handle-Request $context
