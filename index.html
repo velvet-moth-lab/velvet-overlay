@@ -1330,7 +1330,9 @@ function agoWords(ms) {
   var s = Math.max(0, Math.round((Date.now() - ms) / 1000));
   return s < 5 ? 'just now' : duration(s) + ' ago';
 }
+var pinnedNote = '';   // shown whenever nothing more urgent is (the "viewer was updated" notice)
 function liveNote(words) {
+  words = words || pinnedNote;
   var n = $('livenote');
   n.textContent = words || '';
   n.hidden = !words;
@@ -1459,7 +1461,7 @@ $('popups').addEventListener('click', function () {
   } catch (e) { after(); }
 });
 function liveFailed(unreadable) {
-  if (updating) { liveNote('Updating\u2026'); updateCaption(); return; }
+  if (downSince !== null) { liveNote(downWords()); updateCaption(); return; }
   liveNote(unreadable ? "Couldn't read your log just now. Trying again." : "Can't find your log yet. Looking in C:\\Projects\\life-sim-log.");
   updateCaption();
 }
@@ -1470,29 +1472,44 @@ function liveBroke(e) {
   liveNote("Your log was found but couldn't be shown: " + why);
 }
 // The viewer restarts itself after an update. /version says what it is serving: when that changes, reload (the hash stays).
-// While the server is away for a restart, say "Updating..." and keep trying.
-var VERSION_EVERY_MS = 5000, versionSeen = null, versionBusy = false, updating = false;
+// While the server is away for a restart the page says "Updating..."; after 60 seconds it says the viewer stopped.
+// (A test can make the waits short by setting window.VIEWER_VERSION_EVERY_MS and window.VIEWER_GIVE_UP_MS before the page loads.)
+var VERSION_EVERY_MS = window.VIEWER_VERSION_EVERY_MS || 5000, GIVE_UP_MS = window.VIEWER_GIVE_UP_MS || 60000;
+var versionSeen = null, versionBusy = false, downSince = null;
+var CMD_UPDATED_WORDS = 'The viewer was updated: close its black window and double-click start-log-viewer.cmd once.';
+var STOPPED_WORDS = 'The viewer stopped. Double-click start-log-viewer.cmd in C:\\Projects\\velvet-overlay to start it again.';
+function downWords() {
+  return (Date.now() - downSince >= GIVE_UP_MS) ? STOPPED_WORDS : 'Updating\u2026';
+}
+function markDown() {
+  if (downSince === null) downSince = Date.now();
+  if (mode === 'live') liveNote(downWords());
+}
 function pollVersion() {
   if (!LIVE || versionBusy) return;
   versionBusy = true;
   fetch('/version', { cache: 'no-store' }).then(function (r) {
     if (!r.ok) throw new Error('no version');
-    return r.text();
-  }).then(function (v) {
+    return r.json();
+  }).then(function (info) {
     versionBusy = false;
-    if (versionSeen === null) { versionSeen = v; }
-    else if (v !== versionSeen) {
-      updating = true;
+    var v = String(info.stamp);
+    var wasPinned = pinnedNote;
+    pinnedNote = info.cmdChanged ? CMD_UPDATED_WORDS : '';
+    if (versionSeen === null) versionSeen = v;
+    if (v !== versionSeen) {
       // Reload only once the page itself can be fetched, so a restart never leaves a browser error page.
       fetch(window.location.pathname || '/', { cache: 'no-store' }).then(function (r) {
-        if (r.ok) { window.location.reload(); } else { liveNote('Updating\u2026'); }
-      }, function () { liveNote('Updating\u2026'); });
+        if (r.ok) { window.location.reload(); } else { markDown(); }
+      }, markDown);
       return;
     }
-    if (updating) { updating = false; }
+    var wasDown = (downSince !== null);
+    downSince = null;
+    if (mode === 'live' && (wasDown || wasPinned !== pinnedNote)) liveNote('');
   }, function () {
     versionBusy = false;
-    if (versionSeen !== null) { updating = true; if (mode === 'live') liveNote('Updating\u2026'); }
+    if (versionSeen !== null) markDown();
   });
 }
 function pollLive() {

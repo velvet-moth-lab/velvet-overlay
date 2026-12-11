@@ -1,12 +1,14 @@
+param([switch]$Restarted, [int]$PreferPort = 0)
+
 # A tiny web server for the log viewer. Windows PowerShell 5.1, nothing to install.
 # It listens on this computer only (127.0.0.1), serves this folder read-only, and
 # serves the real log at /live/events.jsonl, and pictures under C:\Projects\ at /image. It writes nothing anywhere.
 
-# '--restart' (with the port the old copy used) is passed by a copy that restarts itself after an update.
-param([string]$Flag = '', [int]$PreferPort = 0)
+# start-log-viewer.cmd runs this file in a loop. When this file changes, the running copy waits a moment, closes its
+# port and exits with code 3 (plus 0 to 5 for which of the six ports it used); the same window then starts the new copy
+# with -Restarted (do not open another browser window) and -PreferPort (the port the page is already using).
 
 $ErrorActionPreference = 'Stop'
-$isRestart = ($Flag -eq '--restart')
 $root = [System.IO.Path]::GetFullPath($PSScriptRoot)
 $rootWithSlash = $root.TrimEnd('\') + '\'
 
@@ -46,10 +48,22 @@ function Get-GitStamp {
     } catch { }
     return ($head + ',' + $ref)
 }
-function Get-ServerStamp { return (Get-FileStamp @('serve.ps1', 'start-log-viewer.cmd')) }
-function Get-VersionStamp { return ((Get-FileStamp @('serve.ps1', 'index.html', 'start-log-viewer.cmd')) + '|' + (Get-GitStamp)) }
+function Get-ServerStamp { return (Get-FileStamp @('serve.ps1')) }
+function Get-VersionStamp { return ((Get-FileStamp @('serve.ps1', 'index.html')) + '|' + (Get-GitStamp)) }
 $serverStampAtStart = Get-ServerStamp
 $lastStampCheck = [DateTime]::UtcNow
+
+# start-log-viewer.cmd cannot restart itself (cmd re-reads a batch file while it runs). So instead of restarting, say when
+# it changed after the black window opened: /version reports it and the page tells the reader to start it once by hand.
+$cmdPath = Join-Path $root 'start-log-viewer.cmd'
+$windowOpenedAt = [DateTime]::UtcNow
+try {
+    $parentId = (Get-CimInstance -ClassName Win32_Process -Filter ("ProcessId=" + $PID) -ErrorAction Stop).ParentProcessId
+    $windowOpenedAt = (Get-Process -Id $parentId -ErrorAction Stop).StartTime.ToUniversalTime()
+} catch { }
+function Test-CmdChanged {
+    try { return ((Get-Item -LiteralPath $cmdPath -ErrorAction Stop).LastWriteTimeUtc -gt $windowOpenedAt.AddSeconds(2)) } catch { return $false }
+}
 
 $types = @{
     '.html' = 'text/html; charset=utf-8'
@@ -83,8 +97,6 @@ function Start-On([int]$candidate) {
         $busy = ($startError -is [System.Net.HttpListenerException]) -and ($startError.ErrorCode -eq 183 -or $startError.ErrorCode -eq 32)
         if (-not $busy) {
             Write-Host ('Could not start the log viewer: ' + $startError.Message)
-            Write-Host 'Press any key to close this window.'
-            try { [void][System.Console]::ReadKey($true) } catch { Start-Sleep -Seconds 30 }
             exit 1
         }
         return $null
@@ -92,10 +104,10 @@ function Start-On([int]$candidate) {
 }
 
 # Find a free port, starting at 47801. After a self-restart the old copy's port may still be closing:
-# keep trying that same port for up to about 10 seconds, so the page that is open finds the viewer where it was.
+# keep trying the port it used for up to about 10 seconds, so the page that is open finds the viewer where it was.
 $listener = $null
 $port = 0
-if ($isRestart -and $PreferPort -ge 47801 -and $PreferPort -le 47806) {
+if ($PreferPort -ge 47801 -and $PreferPort -le 47806) {
     for ($attempt = 0; $attempt -lt 20 -and $null -eq $listener; $attempt++) {
         $listener = Start-On $PreferPort
         if ($null -eq $listener) { Start-Sleep -Milliseconds 500 }
@@ -111,6 +123,15 @@ if ($null -eq $listener) {
 if ($null -eq $listener) {
     Write-Host 'Could not start: ports 47801 to 47806 are all busy. Close other copies of the log viewer and try again.'
     exit 1
+}
+
+# Other websites must not be able to ask this server things: refuse cross-site asks.
+function Test-SameSite($request) {
+    $fetchSite = [string]$request.Headers['Sec-Fetch-Site']
+    if ($fetchSite -and $fetchSite -ne 'same-origin' -and $fetchSite -ne 'none') { return $false }
+    $originHeader = [string]$request.Headers['Origin']
+    if ($originHeader -and $originHeader -ne "http://127.0.0.1:$port" -and $originHeader -ne "http://localhost:$port") { return $false }
+    return $true
 }
 
 function Send-Bytes($context, [int]$status, [string]$contentType, [byte[]]$bytes, [bool]$headOnly) {
@@ -219,20 +240,19 @@ function Handle-Request($context) {
     }
 
     if ($path -eq '/version') {
-        Send-Text $context 200 (Get-VersionStamp) $headOnly
+        if (-not (Test-SameSite $request)) {
+            Send-Text $context 403 'Not available.' $headOnly
+            return
+        }
+        $info = [ordered]@{ stamp = (Get-VersionStamp); cmdChanged = (Test-CmdChanged) }
+        Send-Bytes $context 200 'application/json; charset=utf-8' ([System.Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $info -Compress))) $headOnly
         return
     }
 
     if ($path -eq '/image') {
         # A picture from the games folder, for the thumbnails. Only pictures, only under C:\Projects\, only if it exists.
         # Other websites must not be able to probe which pictures exist: refuse cross-site asks.
-        $fetchSite = [string]$request.Headers['Sec-Fetch-Site']
-        if ($fetchSite -and $fetchSite -ne 'same-origin' -and $fetchSite -ne 'none') {
-            Send-Text $context 403 'Not available.' $headOnly
-            return
-        }
-        $originHeader = [string]$request.Headers['Origin']
-        if ($originHeader -and $originHeader -ne "http://127.0.0.1:$port" -and $originHeader -ne "http://localhost:$port") {
+        if (-not (Test-SameSite $request)) {
             Send-Text $context 403 'Not available.' $headOnly
             return
         }
@@ -337,7 +357,7 @@ foreach ($base in @($pf86, $env:ProgramFiles)) {
 }
 # Each attempt has its own try/catch, so a failure moves on to the next option.
 $opened = $false
-if ($isRestart) { $opened = $true }   # after a self-restart the page already open reconnects by itself
+if ($Restarted) { $opened = $true }   # after a self-restart the page already open reconnects by itself
 foreach ($candidate in $candidates) {
     if ($opened) { break }
     try {
@@ -364,16 +384,10 @@ try {
             }
         }
         if ($restartNow) {
-            # Let the pull finish writing, then start a fresh copy and step aside.
+            # Let the pull finish writing, free the port, and step aside: start-log-viewer.cmd starts the new copy in this window.
             Start-Sleep -Seconds 2
             $listener.Close()
-            try {
-                Start-Process -FilePath (Join-Path $PSScriptRoot 'start-log-viewer.cmd') -ArgumentList @('--restart', [string]$port) -WindowStyle Minimized -ErrorAction Stop
-            } catch {
-                Write-Host ('Updated, but could not restart by itself: ' + $_.Exception.Message + ' Please double-click start-log-viewer.cmd.')
-                Start-Sleep -Seconds 30
-            }
-            exit 0
+            exit (3 + $port - 47801)
         }
         $context = $listener.EndGetContext($pending)
         try {
@@ -383,5 +397,5 @@ try {
         }
     }
 } finally {
-    $listener.Close()
+    try { $listener.Close() } catch { }
 }
