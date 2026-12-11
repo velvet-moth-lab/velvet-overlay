@@ -991,7 +991,7 @@ function readSync() {
       if (isPullLine(x)) since = null;
       else if (since === null && t) since = t;
     });
-    e.level = l.level; e.behind = behind; e.since = since;
+    e.level = l.level; e.behind = behind; e.isBehind = /^\s*behind/i.test(l.state || ''); e.state = String(l.state || '').trim(); e.since = since;
     return e;
   });
 }
@@ -1003,8 +1003,9 @@ function renderSync() {
     var name = FOLDER_NAMES[e.folder] || e.folder;
     var b = el('button', 'sy ' + e.level);
     var word, bits = [];
-    if (e.level === 'blocker') word = '\u2716 stuck behind' + (e.behind !== null ? ' by ' + e.behind : '');
-    else if (e.level === 'warning') word = '\u26A0 behind' + (e.behind !== null ? ' by ' + e.behind : '');
+    var other = e.state.length > 40 ? e.state.slice(0, 39).replace(/\s+$/, '') + '\u2026' : e.state;
+    if (e.level === 'blocker') word = '\u2716 ' + (e.isBehind || !e.state ? 'stuck behind' + (e.behind !== null ? ' by ' + e.behind : '') : other);
+    else if (e.level === 'warning') word = '\u26A0 ' + (e.isBehind || !e.state ? 'behind' + (e.behind !== null ? ' by ' + e.behind : '') : other);
     else word = '\u2713 up to date';
     var head = el('span', '', ''); head.appendChild(el('b', '', name)); head.appendChild(document.createTextNode(' '));
     head.appendChild(el('span', 'sy-st', word));
