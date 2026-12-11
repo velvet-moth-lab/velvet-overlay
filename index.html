@@ -48,6 +48,12 @@ h1 { font-size: 1rem; font-weight: 600; margin: 0; padding-right: 3rem; }
 #caption { margin: 0; color: var(--quiet); font-size: .87rem; padding-right: 3rem; }
 #liverow { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .8rem; margin: .15rem 0 0; padding-right: 3rem; }
 #livenote { margin: 0; color: var(--quiet); font-size: .87rem; }
+#sync { flex: none; display: flex; flex-wrap: wrap; gap: .1rem 1.1rem; padding: .35rem var(--pad) 0; font-size: .87rem; line-height: 1.5; color: var(--quiet); }
+.sy { color: var(--quiet); border-radius: 6px; padding: 0 .35rem; margin: 0 -.35rem; }
+.sy:hover { background: var(--raise); color: var(--text); }
+.sy b { font-weight: 600; color: var(--text); }
+.sy.warning .sy-st { color: var(--warn); font-weight: 600; }
+.sy.blocker .sy-st { color: var(--block); font-weight: 600; }
 #popups { color: var(--quiet); font-size: .87rem; border-radius: 6px; padding: .1rem .5rem; box-shadow: inset 0 0 0 1px var(--edge); }
 #popups:hover { color: var(--text); background: var(--raise); }
 #menubtn {
@@ -219,6 +225,7 @@ a.td-main:hover .td-name { text-decoration: underline; text-underline-offset: 3p
   </div>
   <input id="file" class="sr" type="file" accept=".jsonl,.json,.log,.txt" tabindex="-1" aria-hidden="true">
 </header>
+<div id="sync" role="group" aria-label="Is this laptop level with GitHub?" hidden></div>
 <div id="tabs" role="tablist" aria-label="What to look at">
   <button type="button" role="tab" id="tab-log" aria-controls="view-log" aria-selected="true">Log</button>
   <button type="button" role="tab" id="tab-todo" aria-controls="view-todo" aria-selected="false">To do</button>
@@ -472,7 +479,7 @@ function whyUnreadable(o) {
 function blankLine() {
   return { time: null, thing: '', thingId: '', kind: '', state: '', level: 'info', who: '', where: '', message: '', detail: '', linkText: '', href: '',
     step: null, startedAt: null, startRaw: '', neverFinished: false,
-    needsYou: false, stuck: false, resolves: false, headline: false, hasHeadline: false, action: '', todo: '', waiting: '', openKey: '', thread: '', resolvesThreads: [], extras: [], raw: '' };
+    ruleId: '', scaffoldId: '', folder: '', needsYou: false, stuck: false, resolves: false, headline: false, hasHeadline: false, action: '', todo: '', waiting: '', openKey: '', thread: '', resolvesThreads: [], extras: [], raw: '' };
 }
 
 // Today's shape: time, thing, thing_kind, thing_id, state, level,
@@ -507,6 +514,7 @@ function readToday(o, prevTime, raw) {
   l.needsYou = o.needs_you === true; l.stuck = l.needsYou && o.stuck === true; l.resolves = o.resolves === true;
   l.action = readAction(o.action); l.todo = str(o.todo).trim(); l.waiting = str(o.waiting).trim();
   l.openKey = l.thingId;
+  l.ruleId = str(o.rule_id).trim().toLowerCase(); l.scaffoldId = str(o.scaffold).trim().toLowerCase(); l.folder = str(o.thing).trim().toLowerCase();
   l.raw = raw;
   return l;
 }
@@ -699,7 +707,7 @@ function badLine(why, notJson, raw, time) {
 }
 function addHay(l) {
   l.hay = [l.level === 'blocker' ? BLOCKER_WORD : l.level === 'warning' ? 'warning' : '', l.thing, shownState(l), l.state, kindInfo(l.kind).one,
-    l.who, l.message, l.detail, l.where, l.neverFinished ? STUCK_WORDS.why : '', l.linkText, l.todo, l.waiting, l.bad ? l.raw : '', l.extras.map(function (x) { return x[1]; }).join(' \n ')].join(' \n ').toLowerCase();
+    l.ruleId ? l.ruleId + ' ' + l.folder : '', l.who, l.message, l.detail, l.where, l.neverFinished ? STUCK_WORDS.why : '', l.linkText, l.todo, l.waiting, l.bad ? l.raw : '', l.extras.map(function (x) { return x[1]; }).join(' \n ')].join(' \n ').toLowerCase();
   return l;
 }
 
@@ -939,6 +947,84 @@ function updateCaption() {
 }
 setInterval(function () { if (mode === 'file') updateCaption(); }, 30000);
 setInterval(function () { if (mode === 'live') updateCaption(); }, 1000);
+
+/* ---------- sync strip: is this laptop level with GitHub, for each folder ---------- */
+
+var SYNC_RULE = 'save-setup.sync';
+var FOLDER_NAMES = { 'game': 'Game', 'velvet-overlay': 'Overlay' };
+function isSyncLine(l) { return !l.bad && l.ruleId === SYNC_RULE && !!l.folder; }
+function isPushLine(l) {
+  return !l.bad && !!l.folder && (l.scaffoldId.indexOf('land') >= 0 || l.ruleId.indexOf('land') >= 0) && l.state.toLowerCase().indexOf('pushed to github') >= 0;
+}
+function isPullLine(l) { var s = l.state.toLowerCase(); return s.indexOf('laptop got latest') === 0 || s.indexOf('already level') === 0; }
+function shortAgo(ms) {
+  var s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  if (s < 60) return 'just now';
+  if (s < 3600) return Math.round(s / 60) + ' min ago';
+  if (s < 172800) return Math.round(s / 3600) + ' h ago';
+  return Math.round(s / 86400) + ' d ago';
+}
+function shortSpan(ms) { return shortAgo(ms).replace(' ago', ''); }
+var syncFolders = [];
+function readSync() {
+  var by = {}, order = [];
+  lines.forEach(function (l) {
+    var f = (isSyncLine(l) || isPushLine(l)) ? l.folder : '';
+    if (!f) return;
+    var at = l.time === null ? 0 : l.time;
+    var e = by[f];
+    if (!e) { if (!isSyncLine(l)) return; e = by[f] = { folder: f, last: null, pull: null, push: null, runFrom: null }; order.push(f); }
+    function newer(cur) { return !cur || at >= cur.at; }
+    if (isPushLine(l)) { if (newer(e.push)) e.push = { at: at, ok: l.time !== null }; return; }
+    if (newer(e.last)) e.last = { at: at, line: l };
+    if (isPullLine(l) && newer(e.pull)) e.pull = { at: at, ok: l.time !== null };
+  });
+  syncFolders = order.map(function (f) {
+    var e = by[f], l = e.last.line, st = l.state + ' ' + l.message;
+    var behind = null, m = /behind by\s+(\d+)/i.exec(st);
+    if (m) behind = +m[1];
+    // How long it has been behind: from the first behind line after the last good pull.
+    var since = null;
+    lines.forEach(function (x) {
+      if (!isSyncLine(x) || x.folder !== f) return;
+      var t = x.time === null ? 0 : x.time;
+      if (isPullLine(x)) since = null;
+      else if (since === null && t) since = t;
+    });
+    e.level = l.level; e.behind = behind; e.since = since;
+    return e;
+  });
+}
+function renderSync() {
+  var box = $('sync');
+  box.textContent = '';
+  box.hidden = !syncFolders.length;
+  syncFolders.forEach(function (e) {
+    var name = FOLDER_NAMES[e.folder] || e.folder;
+    var b = el('button', 'sy ' + e.level);
+    var word, bits = [];
+    if (e.level === 'blocker') word = '\u2716 stuck behind' + (e.behind !== null ? ' by ' + e.behind : '');
+    else if (e.level === 'warning') word = '\u26A0 behind' + (e.behind !== null ? ' by ' + e.behind : '');
+    else word = '\u2713 up to date';
+    var head = el('span', '', ''); head.appendChild(el('b', '', name)); head.appendChild(document.createTextNode(' '));
+    head.appendChild(el('span', 'sy-st', word));
+    b.appendChild(head);
+    if (e.level !== 'info' && e.since) bits.push(shortSpan(e.since));
+    if (e.pull && e.pull.ok) bits.push('pulled ' + shortAgo(e.pull.at));
+    if (e.push && e.push.ok) bits.push('pushed ' + shortAgo(e.push.at));
+    b.appendChild(document.createTextNode(bits.length ? ' \u00B7 ' + bits.join(' \u00B7 ') : ''));
+    setTip(b, 'Show the ' + name + ' sync lines in the log');
+    b.addEventListener('click', function () {
+      setTab('log', true);
+      filters = { show: '', kind: null, thing: null, q: SYNC_RULE + ' ' + e.folder };
+      expanded = {};
+      changed();
+    });
+    box.appendChild(b);
+  });
+}
+function updateSync() { readSync(); renderSync(); }
+setInterval(renderSync, 30000);
 
 /* ---------- rows ---------- */
 
@@ -1261,7 +1347,7 @@ function show(newMode, newLines, name) {
   lines = newLines; anyHeadline = lines.some(function (l) { return l.hasHeadline; }); expanded = {}; follow = true; awayOpen = false;
   filters = { show: '', kind: null, thing: null, q: '' };
   sinceIndex = (mode === 'none' || mode === 'live') ? -1 : sinceLastLook(mode === 'file' ? 'file.' + fileName : 'data', lines.length);
-  findOpen(); findLinks(); updateKinds(); syncControls(); updateCaption(); renderTodo(); render();
+  findOpen(); findLinks(); updateKinds(); syncControls(); updateCaption(); renderTodo(); render(); updateSync();
 }
 // The content is not part of this page. data/real-log.js hands over the raw lines of the log, one piece of text per line.
 function showData() {
@@ -1350,7 +1436,7 @@ function refreshLive(text) {
   lines.forEach(function (l, i) { if (keep[l.raw] || (l.startRaw && keep[l.startRaw])) expanded[i] = true; });
   var fresh = noticesFor(lines);
   if (!liveSeenOnce) { liveSeenOnce = true; sinceIndex = sinceLastLook('live', lines.length); }
-  findOpen(); findLinks(); updateKinds(); syncControls(); renderTodo(); render();
+  findOpen(); findLinks(); updateKinds(); syncControls(); renderTodo(); render(); updateSync();
   if (!follow) logEl.scrollTop = logTop;
   todoEl.scrollTop = todoTop;
   sendNotices(fresh);
