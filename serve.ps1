@@ -1,6 +1,12 @@
+param([switch]$Restarted, [int]$PreferPort = 0)
+
 # A tiny web server for the log viewer. Windows PowerShell 5.1, nothing to install.
 # It listens on this computer only (127.0.0.1), serves this folder read-only, and
 # serves the real log at /live/events.jsonl, and pictures under C:\Projects\ at /image. It writes nothing anywhere.
+
+# start-log-viewer.cmd runs this file in a loop. When this file changes, the running copy waits a moment, closes its
+# port and exits with code 3 (plus 0 to 5 for which of the six ports it used); the same window then starts the new copy
+# with -Restarted (do not open another browser window) and -PreferPort (the port the page is already using).
 
 $ErrorActionPreference = 'Stop'
 $root = [System.IO.Path]::GetFullPath($PSScriptRoot)
@@ -16,6 +22,47 @@ function Get-LogPath {
     if (Test-Path -LiteralPath $newHome -PathType Leaf) { return $newHome }
     if (Test-Path -LiteralPath $oldHome -PathType Leaf) { return $oldHome }
     return $null
+}
+
+# A "version stamp" of what this folder serves: file times plus where git's HEAD points.
+# When it changes, the open page reloads itself (it polls /version).
+function Get-FileStamp([string[]]$names) {
+    $bits = @()
+    foreach ($n in $names) {
+        try { $bits += (Get-Item -LiteralPath (Join-Path $root $n) -ErrorAction Stop).LastWriteTimeUtc.Ticks } catch { $bits += 'none' }
+    }
+    return ($bits -join ',')
+}
+function Get-GitStamp {
+    $head = ''
+    $ref = ''
+    try {
+        $headPath = Join-Path $root '.git\HEAD'
+        if (Test-Path -LiteralPath $headPath -PathType Leaf) {
+            $head = (Get-Content -LiteralPath $headPath -Raw -ErrorAction Stop).Trim()
+            if ($head.StartsWith('ref:')) {
+                $refPath = Join-Path $root ('.git\' + $head.Substring(4).Trim().Replace('/', '\'))
+                if (Test-Path -LiteralPath $refPath -PathType Leaf) { $ref = (Get-Content -LiteralPath $refPath -Raw -ErrorAction Stop).Trim() }
+            }
+        }
+    } catch { }
+    return ($head + ',' + $ref)
+}
+function Get-ServerStamp { return (Get-FileStamp @('serve.ps1')) }
+function Get-VersionStamp { return ((Get-FileStamp @('serve.ps1', 'index.html')) + '|' + (Get-GitStamp)) }
+$serverStampAtStart = Get-ServerStamp
+$lastStampCheck = [DateTime]::UtcNow
+
+# start-log-viewer.cmd cannot restart itself (cmd re-reads a batch file while it runs). So instead of restarting, say when
+# it changed after the black window opened: /version reports it and the page tells the reader to start it once by hand.
+$cmdPath = Join-Path $root 'start-log-viewer.cmd'
+$windowOpenedAt = [DateTime]::UtcNow
+try {
+    $parentId = (Get-CimInstance -ClassName Win32_Process -Filter ("ProcessId=" + $PID) -ErrorAction Stop).ParentProcessId
+    $windowOpenedAt = (Get-Process -Id $parentId -ErrorAction Stop).StartTime.ToUniversalTime()
+} catch { }
+function Test-CmdChanged {
+    try { return ((Get-Item -LiteralPath $cmdPath -ErrorAction Stop).LastWriteTimeUtc -gt $windowOpenedAt.AddSeconds(2)) } catch { return $false }
 }
 
 $types = @{
@@ -35,17 +82,13 @@ $types = @{
     '.ico'  = 'image/x-icon'
 }
 
-# Find a free port, starting at 47801.
-$listener = $null
-$port = 0
-foreach ($candidate in 47801..47806) {
+# Try to listen on one port. Returns the listener, or $null if the port is busy. Any other problem ends the program.
+function Start-On([int]$candidate) {
     $try = New-Object System.Net.HttpListener
     $try.Prefixes.Add("http://127.0.0.1:$candidate/")
     try {
         $try.Start()
-        $listener = $try
-        $port = $candidate
-        break
+        return $try
     } catch {
         $try.Close()
         $startError = $_.Exception
@@ -54,15 +97,41 @@ foreach ($candidate in 47801..47806) {
         $busy = ($startError -is [System.Net.HttpListenerException]) -and ($startError.ErrorCode -eq 183 -or $startError.ErrorCode -eq 32)
         if (-not $busy) {
             Write-Host ('Could not start the log viewer: ' + $startError.Message)
-            Write-Host 'Press any key to close this window.'
-            try { [void][System.Console]::ReadKey($true) } catch { Start-Sleep -Seconds 30 }
             exit 1
         }
+        return $null
+    }
+}
+
+# Find a free port, starting at 47801. After a self-restart the old copy's port may still be closing:
+# keep trying the port it used for up to about 10 seconds, so the page that is open finds the viewer where it was.
+$listener = $null
+$port = 0
+if ($PreferPort -ge 47801 -and $PreferPort -le 47806) {
+    for ($attempt = 0; $attempt -lt 20 -and $null -eq $listener; $attempt++) {
+        $listener = Start-On $PreferPort
+        if ($null -eq $listener) { Start-Sleep -Milliseconds 500 }
+    }
+    if ($null -ne $listener) { $port = $PreferPort }
+}
+if ($null -eq $listener) {
+    foreach ($candidate in 47801..47806) {
+        $listener = Start-On $candidate
+        if ($null -ne $listener) { $port = $candidate; break }
     }
 }
 if ($null -eq $listener) {
     Write-Host 'Could not start: ports 47801 to 47806 are all busy. Close other copies of the log viewer and try again.'
     exit 1
+}
+
+# Other websites must not be able to ask this server things: refuse cross-site asks.
+function Test-SameSite($request) {
+    $fetchSite = [string]$request.Headers['Sec-Fetch-Site']
+    if ($fetchSite -and $fetchSite -ne 'same-origin' -and $fetchSite -ne 'none') { return $false }
+    $originHeader = [string]$request.Headers['Origin']
+    if ($originHeader -and $originHeader -ne "http://127.0.0.1:$port" -and $originHeader -ne "http://localhost:$port") { return $false }
+    return $true
 }
 
 function Send-Bytes($context, [int]$status, [string]$contentType, [byte[]]$bytes, [bool]$headOnly) {
@@ -170,16 +239,20 @@ function Handle-Request($context) {
         return
     }
 
-    if ($path -eq '/image') {
-        # A picture from the games folder, for the thumbnails. Only pictures, only under C:\Projects\, only if it exists.
-        # Other websites must not be able to probe which pictures exist: refuse cross-site asks.
-        $fetchSite = [string]$request.Headers['Sec-Fetch-Site']
-        if ($fetchSite -and $fetchSite -ne 'same-origin' -and $fetchSite -ne 'none') {
+    if ($path -eq '/version') {
+        if (-not (Test-SameSite $request)) {
             Send-Text $context 403 'Not available.' $headOnly
             return
         }
-        $originHeader = [string]$request.Headers['Origin']
-        if ($originHeader -and $originHeader -ne "http://127.0.0.1:$port" -and $originHeader -ne "http://localhost:$port") {
+        $info = [ordered]@{ stamp = (Get-VersionStamp); cmdChanged = (Test-CmdChanged) }
+        Send-Bytes $context 200 'application/json; charset=utf-8' ([System.Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $info -Compress))) $headOnly
+        return
+    }
+
+    if ($path -eq '/image') {
+        # A picture from the games folder, for the thumbnails. Only pictures, only under C:\Projects\, only if it exists.
+        # Other websites must not be able to probe which pictures exist: refuse cross-site asks.
+        if (-not (Test-SameSite $request)) {
             Send-Text $context 403 'Not available.' $headOnly
             return
         }
@@ -284,6 +357,7 @@ foreach ($base in @($pf86, $env:ProgramFiles)) {
 }
 # Each attempt has its own try/catch, so a failure moves on to the next option.
 $opened = $false
+if ($Restarted) { $opened = $true }   # after a self-restart the page already open reconnects by itself
 foreach ($candidate in $candidates) {
     if ($opened) { break }
     try {
@@ -301,7 +375,20 @@ try {
     while ($listener.IsListening) {
         # Waiting in short turns keeps Ctrl+C working.
         $pending = $listener.BeginGetContext($null, $null)
-        while (-not $pending.AsyncWaitHandle.WaitOne(500)) { }
+        $restartNow = $false
+        while (-not $pending.AsyncWaitHandle.WaitOne(500)) {
+            # About every 5 seconds: did an update change the server itself?
+            if (([DateTime]::UtcNow - $lastStampCheck).TotalSeconds -ge 5) {
+                $lastStampCheck = [DateTime]::UtcNow
+                if ((Get-ServerStamp) -ne $serverStampAtStart) { $restartNow = $true; break }
+            }
+        }
+        if ($restartNow) {
+            # Let the pull finish writing, free the port, and step aside: start-log-viewer.cmd starts the new copy in this window.
+            Start-Sleep -Seconds 2
+            $listener.Close()
+            exit (3 + $port - 47801)
+        }
         $context = $listener.EndGetContext($pending)
         try {
             Handle-Request $context
@@ -310,5 +397,5 @@ try {
         }
     }
 } finally {
-    $listener.Close()
+    try { $listener.Close() } catch { }
 }
