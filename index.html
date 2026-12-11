@@ -45,7 +45,8 @@ button { background: none; border: 0; padding: 0; text-align: left; cursor: poin
 /* ---------- top: title, caption, menu ---------- */
 #top { flex: none; padding: .9rem var(--pad) 0; position: relative; }
 h1 { font-size: 1rem; font-weight: 600; margin: 0; padding-right: 3rem; }
-#caption { margin: 0; color: var(--quiet); font-size: .87rem; padding-right: 3rem; }
+#caption { margin: 0; color: var(--quiet); font-size: .87rem; padding-right: 9rem; }
+#nowclock { position: absolute; top: .6rem; right: calc(var(--pad) + 1.9rem); height: 2.2rem; line-height: 2.2rem; color: var(--quiet); font-size: .87rem; white-space: nowrap; }
 #liverow { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .8rem; margin: .15rem 0 0; padding-right: 3rem; }
 #livenote { margin: 0; color: var(--quiet); font-size: .87rem; }
 #sync { flex: none; display: flex; flex-wrap: wrap; gap: .1rem 1.1rem; padding: .35rem var(--pad) 0; font-size: .87rem; line-height: 1.5; color: var(--quiet); }
@@ -219,6 +220,7 @@ a.td-main:hover .td-name { text-decoration: underline; text-underline-offset: 3p
   <h1>Log viewer</h1>
   <p id="caption"></p>
   <div id="liverow"><p id="livenote" class="note-live" hidden></p><button id="popups" type="button" hidden title="Pop-ups come only for something broken, something that needs you, or a finished picture.">Turn on pop-ups</button></div>
+  <span id="nowclock" aria-live="off"></span>
   <button id="menubtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="menu" aria-label="More: open a log file" title="More">⋯</button>
   <div id="menu" role="menu" hidden>
     <button type="button" role="menuitem" id="m-open">Open a log file</button>
@@ -1026,6 +1028,13 @@ function renderSync() {
 }
 function updateSync() { readSync(); renderSync(); }
 setInterval(renderSync, 30000);
+
+function tickClock() {
+  var d = new Date();
+  $('nowclock').textContent = 'Now ' + two(d.getHours()) + ':' + two(d.getMinutes());
+}
+tickClock();
+setInterval(tickClock, 15000);
 
 /* ---------- rows ---------- */
 
