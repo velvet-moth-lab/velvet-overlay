@@ -7,6 +7,7 @@
 3. A black window opens and your browser opens the viewer. It normally uses port 47801 but moves up to 47806 if that is taken. The window says where the viewer is, which log file it follows, and "Close this window to stop the log viewer."
 4. The viewer follows your real log as it grows. It looks again every 3 seconds, and the line at the top says when it last read the log. New lines appear by themselves, and the place you were reading stays put.
 5. To stop it, close the black window. (Ctrl+C in it works too.)
+6. Optional: run `make-shortcut.ps1` (right-click, Run with PowerShell) once to put a "Velvet Log" shortcut with the lavender sparkle icon on your Desktop and in the Start menu. Run it again any time to refresh them; it never makes a second copy. The same sparkle is the browser tab icon.
 
 Which file it follows: `C:\Projects\life-sim-log\events.jsonl`. If that is not there, it tries the old home, `C:\Projects\life-sim\tools\whats-running\events.jsonl`. If you set `WHATS_RUNNING_EVENTS_FILE` to a file, it follows that one instead. If it cannot find a log yet, the viewer says "Can't find your log yet" and keeps looking. It only reads the log; it never changes it, and it writes nothing anywhere.
 
